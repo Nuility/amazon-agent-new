@@ -1,0 +1,1169 @@
+const fmtCurrency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+const fmtPercent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const sectionCopy = {
+  dashboard: {
+    eyebrow: "Operations Command Center",
+    title: "Amazon Ads industrial agent workspace",
+    prompt: "Run a full account diagnosis using commerce guardrails, goal objects, search-term rules, and approval workflow.",
+  },
+  campaigns: {
+    eyebrow: "Campaign Operations",
+    title: "Campaigns, search terms, and execution previews",
+    prompt: "Inspect campaign risk and create approval-ready optimizations for the selected campaign.",
+  },
+  playbooks: {
+    eyebrow: "Automation Library",
+    title: "Industrial playbooks converted into runnable rules",
+    prompt: "Combine the playbooks into an executable Amazon Ads operating model.",
+  },
+  reports: {
+    eyebrow: "Executive Reporting",
+    title: "Explain performance, changes, and approved actions",
+    prompt: "Generate a weekly executive report with what changed, why, and next actions.",
+  },
+  settings: {
+    eyebrow: "System Readiness",
+    title: "Connectors, API contracts, safety gates, and runtime health",
+    prompt: "Audit the current agent setup and list what is ready for production integration.",
+  },
+};
+
+const ranges = {
+  "7D": {
+    adSales: 128430,
+    spend: 21905,
+    acos: 0.171,
+    tacos: 0.086,
+    roas: 5.86,
+    delta: "+18.4%",
+    pacing: "118%",
+  },
+  "14D": {
+    adSales: 239870,
+    spend: 41420,
+    acos: 0.173,
+    tacos: 0.091,
+    roas: 5.79,
+    delta: "+12.8%",
+    pacing: "108%",
+  },
+  "30D": {
+    adSales: 498200,
+    spend: 90340,
+    acos: 0.181,
+    tacos: 0.094,
+    roas: 5.51,
+    delta: "+9.6%",
+    pacing: "102%",
+  },
+};
+
+const campaigns = [
+  {
+    id: "sp-exact-core",
+    name: "SP - Exact - Core Terms",
+    type: "Sponsored Products",
+    objective: "Profit scale",
+    spend: { "7D": 4920, "14D": 9360, "30D": 20410 },
+    sales: { "7D": 36716, "14D": 67190, "30D": 142800 },
+    acos: 0.134,
+    tacos: 0.061,
+    cvr: 0.158,
+    inventoryDays: 24,
+    buyBox: 0.96,
+    opportunity: "Scale",
+    risk: "low",
+    nextAction: "Increase budget 12% with inventory cap.",
+  },
+  {
+    id: "sp-auto-discovery",
+    name: "SP - Auto - Discovery",
+    type: "Sponsored Products",
+    objective: "Search-term harvest",
+    spend: { "7D": 3140, "14D": 6840, "30D": 16220 },
+    sales: { "7D": 9874, "14D": 20920, "30D": 52830 },
+    acos: 0.318,
+    tacos: 0.122,
+    cvr: 0.052,
+    inventoryDays: 19,
+    buyBox: 0.91,
+    opportunity: "Negate",
+    risk: "high",
+    nextAction: "Preview negatives and reduce bids on waste.",
+  },
+  {
+    id: "sd-competitor-asin",
+    name: "SD - Competitor ASIN",
+    type: "Sponsored Display",
+    objective: "Conquesting",
+    spend: { "7D": 2430, "14D": 5110, "30D": 11890 },
+    sales: { "7D": 10995, "14D": 22980, "30D": 53780 },
+    acos: 0.221,
+    tacos: 0.104,
+    cvr: 0.087,
+    inventoryDays: 13,
+    buyBox: 0.89,
+    opportunity: "Tune bid",
+    risk: "medium",
+    nextAction: "Apply placement bid cap until CVR recovers.",
+  },
+  {
+    id: "sb-video-launch",
+    name: "SBV - Portable Blender Launch",
+    type: "Sponsored Brands Video",
+    objective: "Rank push",
+    spend: { "7D": 2710, "14D": 5030, "30D": 10410 },
+    sales: { "7D": 20520, "14D": 39130, "30D": 77640 },
+    acos: 0.132,
+    tacos: 0.073,
+    cvr: 0.124,
+    inventoryDays: 31,
+    buyBox: 0.98,
+    opportunity: "Scale",
+    risk: "low",
+    nextAction: "Add 15% budget during 11:00-18:00 window.",
+  },
+];
+
+const searchTerms = [
+  { term: "portable blender", campaignId: "sp-exact-core", clicks: 182, orders: 29, spend: 426, sales: 3460, acos: 0.123, action: "Scale exact bid +10%" },
+  { term: "smoothie blender", campaignId: "sp-exact-core", clicks: 121, orders: 17, spend: 312, sales: 1840, acos: 0.17, action: "Keep and harvest variants" },
+  { term: "mini blender", campaignId: "sp-auto-discovery", clicks: 96, orders: 11, spend: 238, sales: 1020, acos: 0.233, action: "Hold bid, monitor CVR" },
+  { term: "usb blender", campaignId: "sp-auto-discovery", clicks: 74, orders: 3, spend: 191, sales: 210, acos: 0.91, action: "Reduce bid -25%" },
+  { term: "manual juicer", campaignId: "sp-auto-discovery", clicks: 45, orders: 0, spend: 88, sales: 0, acos: null, action: "Negative exact preview" },
+  { term: "bottle replacement", campaignId: "sd-competitor-asin", clicks: 34, orders: 0, spend: 71, sales: 0, acos: null, action: "Negative phrase preview" },
+];
+
+const playbooks = [
+  {
+    source: "Pacvue",
+    title: "Commerce-aware automation",
+    inherits: "Inventory, Buy Box, margin, and retail signals control ad actions.",
+    build: "Pause or cap spend when Buy Box, stock, or margin breaks the rule.",
+    prompt: "Use Pacvue-style commerce guardrails to protect margin and inventory while optimizing Amazon Ads.",
+    status: "Runnable rule",
+  },
+  {
+    source: "Perpetua",
+    title: "Goal-based ad engine",
+    inherits: "Operator sets target ACOS and daily budget; engine manages structure.",
+    build: "Create goal objects for launch, rank push, defense, harvest, and profit.",
+    prompt: "Use Perpetua-style target ACOS goals to create a campaign optimization plan.",
+    status: "Goal template",
+  },
+  {
+    source: "Teikametrics",
+    title: "Hourly bidding loop",
+    inherits: "Marketing Stream data feeds frequent bid decisions.",
+    build: "Use hourly windows, bid cooldown, and net-profit constraints.",
+    prompt: "Use Teikametrics-style hourly bidding logic to adjust bids while protecting ACOS.",
+    status: "Simulation",
+  },
+  {
+    source: "Intentwise",
+    title: "What-changed diagnostics",
+    inherits: "Change attribution explains metric movement for operators.",
+    build: "Log every metric delta, rule run, recommendation, and approval.",
+    prompt: "Use Intentwise-style diagnostics to explain what changed in this account.",
+    status: "Explainable",
+  },
+  {
+    source: "Scale Insights",
+    title: "Rule stacking engine",
+    inherits: "Custom rules stack by ACOS, clicks, sales, and dayparting.",
+    build: "Composable rule builder with simulation, cooldown, and rollback.",
+    prompt: "Use Scale Insights-style rule stacking to create a negative keyword and bid rule set.",
+    status: "Composable",
+  },
+  {
+    source: "Sellozo / Adbrew / Helium 10",
+    title: "Seller-friendly automation",
+    inherits: "Keyword discovery, campaign templates, and guided controls.",
+    build: "Package expert flows for launches, defense, cleanup, and harvest.",
+    prompt: "Create a seller-friendly Amazon PPC automation plan for a non-expert operator.",
+    status: "Operator flow",
+  },
+];
+
+const sourceMatrix = [
+  ["Goal objects", "Perpetua", "target ACOS, budget, objective, lifecycle state"],
+  ["Profit guardrails", "Pacvue / Teikametrics", "margin, inventory, Buy Box, net revenue"],
+  ["Rule engine", "Scale Insights / Adbrew", "conditions, actions, cooldown, preview, rollback"],
+  ["Search term harvesting", "Sellozo / Helium 10", "promote winners, negate waste, isolate exact terms"],
+  ["Diagnostics", "Intentwise", "what changed, why it changed, who approved it"],
+  ["Full funnel", "Pacvue / Teikametrics", "Sponsored Ads now; Stream, AMC, and DSP later"],
+];
+
+const githubRefs = [
+  {
+    name: "python-amazon-ad-api",
+    url: "https://github.com/denisneuf/python-amazon-ad-api",
+    use: "Python Amazon Ads API client reference.",
+  },
+  {
+    name: "amazon-ads-api",
+    url: "https://github.com/whitebox-co/amazon-ads-api",
+    use: "TypeScript Amazon Ads API SDK reference.",
+  },
+  {
+    name: "amazon-advertising-api-sdk",
+    url: "https://github.com/ScaleLeap/amazon-advertising-api-sdk",
+    use: "Generated SDK patterns and model types.",
+  },
+  {
+    name: "amazon_ads_mcp",
+    url: "https://github.com/KuudoAI/amazon_ads_mcp",
+    use: "Agent/MCP style connector ideas.",
+  },
+];
+
+const state = {
+  section: "dashboard",
+  range: "7D",
+  context: "US Brand Alpha",
+  selectedCampaignId: "sp-exact-core",
+  query: "",
+  pinned: false,
+  apiEndpoint: localStorage.getItem("adsCopilot.apiEndpoint") || "/api/chat",
+  apiToken: localStorage.getItem("adsCopilot.apiToken") || "",
+  actions: [
+    createAction("Lower waste bids", "Reduce bids by 12% on six high-click, low-conversion targets. Estimated daily savings: $184.", "BID_UPDATE", "sp-auto-discovery"),
+    createAction("Preview negative exact terms", "Add manual juicer, bottle replacement, and six other irrelevant search terms to a negative exact preview.", "NEGATIVE_KEYWORD_PREVIEW", "sp-auto-discovery"),
+    createAction("Reallocate budget", "Move $600 from high-ACOS discovery into profitable exact and video campaigns after approval.", "BUDGET_REALLOCATION_PREVIEW", "sp-exact-core"),
+  ],
+  logs: [
+    { time: "09:12", actor: "System", event: "Imported 6 search terms", result: "Ready" },
+    { time: "09:18", actor: "Agent", event: "Detected discovery waste", result: "Needs approval" },
+    { time: "09:23", actor: "Operator", event: "Pinned US Brand Alpha context", result: "Active" },
+  ],
+};
+
+const els = {
+  messages: document.querySelector("#messages"),
+  composer: document.querySelector("#composer"),
+  promptInput: document.querySelector("#promptInput"),
+  contextLabel: document.querySelector("#contextLabel"),
+  modelStatus: document.querySelector("#modelStatus"),
+  commandDialog: document.querySelector("#commandDialog"),
+  commandInput: document.querySelector("#commandInput"),
+  apiDialog: document.querySelector("#apiDialog"),
+  apiEndpoint: document.querySelector("#apiEndpoint"),
+  apiToken: document.querySelector("#apiToken"),
+  topbar: document.querySelector(".topbar"),
+  metricGrid: document.querySelector(".metric-grid"),
+  board: document.querySelector(".module-board"),
+  globalSearch: document.querySelector("#globalSearch"),
+};
+
+function init() {
+  renderApp();
+  refreshModelStatus();
+  addMessage(
+    "assistant",
+    "工业级工作台已加载：左侧导航、日期切换、搜索、审批、报告和设置都是真实状态。你可以直接点击任一模块让我生成可审批动作。"
+  );
+  wireEvents();
+}
+
+function wireEvents() {
+  els.composer.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const prompt = els.promptInput.value.trim();
+    if (!prompt) return;
+    els.promptInput.value = "";
+    askCopilot(prompt);
+  });
+
+  els.promptInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      els.composer.requestSubmit();
+    }
+  });
+
+  document.querySelector("#clearChat").addEventListener("click", () => {
+    els.messages.innerHTML = "";
+    addMessage("assistant", "Chat cleared. Current workspace context is still active.");
+  });
+
+  document.querySelector("#runDiagnosis").addEventListener("click", () => {
+    askCopilot(sectionCopy[state.section].prompt);
+  });
+
+  document.querySelector("#openCommand").addEventListener("click", () => {
+    els.commandDialog.showModal();
+    requestAnimationFrame(() => els.commandInput.focus());
+  });
+
+  document.querySelector("#apiSettings").addEventListener("click", () => {
+    els.apiEndpoint.value = state.apiEndpoint;
+    els.apiToken.value = state.apiToken;
+    els.apiDialog.showModal();
+  });
+
+  document.querySelector("#saveApi").addEventListener("click", () => {
+    state.apiEndpoint = els.apiEndpoint.value.trim() || "/api/chat";
+    state.apiToken = els.apiToken.value.trim();
+    localStorage.setItem("adsCopilot.apiEndpoint", state.apiEndpoint);
+    localStorage.setItem("adsCopilot.apiToken", state.apiToken);
+    toast("API configuration saved.");
+  });
+
+  document.querySelector("#pinContext").addEventListener("click", () => {
+    state.pinned = !state.pinned;
+    renderContext();
+    toast(state.pinned ? "Context pinned for agent calls." : "Context pin released.");
+  });
+
+  els.globalSearch.addEventListener("input", (event) => {
+    state.query = event.target.value.trim();
+    renderBoard();
+  });
+
+  els.globalSearch.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && state.query) {
+      askCopilot(`Search the workspace for "${state.query}" and recommend next actions.`);
+    }
+  });
+
+  document.querySelectorAll(".activity-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      switchSection(button.dataset.section);
+    });
+  });
+
+  document.querySelectorAll(".workspace-item[data-context]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll(".workspace-item[data-context]").forEach((item) => item.classList.remove("active"));
+      button.classList.add("active");
+      state.context = button.dataset.context;
+      renderContext();
+      toast(`Context switched to ${state.context}.`);
+    });
+  });
+
+  document.querySelectorAll("[data-playbook-jump]").forEach((button) => {
+    button.addEventListener("click", () => {
+      switchSection("playbooks");
+      const playbook = playbooks.find((item) => item.source === button.dataset.playbookJump);
+      if (playbook) askCopilot(playbook.prompt);
+    });
+  });
+
+  document.querySelectorAll(".task-item").forEach((button) => {
+    button.addEventListener("click", () => askCopilot(button.dataset.prompt));
+  });
+
+  document.querySelectorAll(".prompt-kit [data-prompt]").forEach((button) => {
+    button.addEventListener("click", () => askCopilot(button.dataset.prompt));
+  });
+
+  els.commandDialog.addEventListener("close", () => {
+    const commandMap = {
+      diagnose: "Diagnose the current account with industrial playbooks.",
+      negative: "Generate a negative keyword list and approval preview.",
+      budget: "Recalculate budget pacing and dayparting.",
+      report: "Generate a weekly executive report.",
+    };
+    const prompt = commandMap[els.commandDialog.returnValue];
+    if (prompt) askCopilot(prompt);
+  });
+}
+
+function renderApp() {
+  renderTopbar();
+  renderMetrics();
+  renderBoard();
+  renderContext();
+  renderActivity();
+}
+
+function switchSection(section) {
+  if (!sectionCopy[section]) return;
+  state.section = section;
+  renderApp();
+  toast(`${sectionCopy[section].eyebrow} opened.`);
+}
+
+function renderActivity() {
+  document.querySelectorAll(".activity-button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.section === state.section);
+    button.setAttribute("aria-pressed", String(button.dataset.section === state.section));
+  });
+}
+
+function renderTopbar() {
+  const copy = sectionCopy[state.section];
+  els.topbar.querySelector(".eyebrow").textContent = copy.eyebrow;
+  els.topbar.querySelector("h1").textContent = copy.title;
+  document.querySelector("#runDiagnosis").textContent = state.section === "reports" ? "Generate report" : "Run diagnosis";
+}
+
+function renderMetrics() {
+  const metrics = ranges[state.range];
+  els.metricGrid.innerHTML = [
+    metricCard("Ad sales", fmtCurrency.format(metrics.adSales), metrics.delta, "positive"),
+    metricCard("Spend", fmtCurrency.format(metrics.spend), `Pacing ${metrics.pacing}`, "warning"),
+    metricCard("ACOS", fmtPercent.format(metrics.acos), "2.9% under target", "positive"),
+    metricCard("TACOS", fmtPercent.format(metrics.tacos), `ROAS ${metrics.roas.toFixed(2)}`, ""),
+  ].join("");
+}
+
+function renderBoard() {
+  if (state.section === "campaigns") renderCampaignsSection();
+  if (state.section === "playbooks") renderPlaybooksSection();
+  if (state.section === "reports") renderReportsSection();
+  if (state.section === "settings") renderSettingsSection();
+  if (state.section === "dashboard") renderDashboardSection();
+}
+
+function renderDashboardSection() {
+  els.board.innerHTML = `
+    <section class="content-grid">
+      ${renderCampaignHealthPanel()}
+      ${renderSignalsPanel()}
+    </section>
+    ${renderPlaybookPanel()}
+    ${renderApprovalPanel()}
+    <section class="content-grid lower-grid">
+      ${renderSourceMatrixPanel()}
+      ${renderGithubPanel()}
+    </section>
+  `;
+  bindBoardEvents();
+}
+
+function renderCampaignsSection() {
+  const selected = getSelectedCampaign();
+  els.board.innerHTML = `
+    <section class="content-grid campaigns-workbench">
+      ${renderCampaignHealthPanel()}
+      <article class="panel detail-panel">
+        <div class="panel-header">
+          <div>
+            <h2>${escapeHtml(selected.name)}</h2>
+            <p>${escapeHtml(selected.objective)} · ${escapeHtml(selected.type)}</p>
+          </div>
+          <span class="status-pill ${selected.risk}">${escapeHtml(selected.risk)} risk</span>
+        </div>
+        <div class="detail-grid">
+          <div><span>Spend</span><strong>${fmtCurrency.format(selected.spend[state.range])}</strong></div>
+          <div><span>Sales</span><strong>${fmtCurrency.format(selected.sales[state.range])}</strong></div>
+          <div><span>ACOS</span><strong>${fmtPercent.format(selected.acos)}</strong></div>
+          <div><span>Buy Box</span><strong>${fmtPercent.format(selected.buyBox)}</strong></div>
+          <div><span>Inventory</span><strong>${selected.inventoryDays} days</strong></div>
+          <div><span>CVR</span><strong>${fmtPercent.format(selected.cvr)}</strong></div>
+        </div>
+        <div class="recommendation-block">
+          <strong>Next executable action</strong>
+          <p>${escapeHtml(selected.nextAction)}</p>
+          <button class="primary-button" data-preview-campaign="${selected.id}">Create preview</button>
+        </div>
+      </article>
+    </section>
+    <section class="content-grid lower-grid">
+      ${renderSearchTermsPanel()}
+      ${renderApprovalPanel()}
+    </section>
+  `;
+  bindBoardEvents();
+}
+
+function renderPlaybooksSection() {
+  els.board.innerHTML = `
+    ${renderPlaybookPanel(true)}
+    <section class="content-grid lower-grid">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Runnable automation rules</h2>
+            <p>Every rule is a simulation first, then an approval, then an execution log.</p>
+          </div>
+          <button class="ghost-button" data-create-rule>Build rule</button>
+        </div>
+        <div class="rule-stack">
+          ${renderRule("Profit guardrail", "IF Buy Box < 90% OR inventory < 14 days THEN cap bids and stop budget increases.", "Active")}
+          ${renderRule("Search-term waste", "IF clicks >= 35 AND orders = 0 THEN create negative exact preview.", "Preview")}
+          ${renderRule("Scale exact winners", "IF ACOS < target AND CVR > 12% AND stock > 21 days THEN bid +8% with cooldown.", "Ready")}
+        </div>
+      </article>
+      ${renderSourceMatrixPanel()}
+    </section>
+  `;
+  bindBoardEvents();
+}
+
+function renderReportsSection() {
+  els.board.innerHTML = `
+    <section class="content-grid">
+      <article class="panel report-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Weekly executive narrative</h2>
+            <p>Generated from metrics, search terms, approvals, and change logs.</p>
+          </div>
+          <button class="primary-button" data-generate-report>Generate</button>
+        </div>
+        <div id="reportNarrative" class="report-output">
+          ${buildReportNarrative()}
+        </div>
+      </article>
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Operation log</h2>
+            <p>Audit trail for diagnosis, approvals, and executions.</p>
+          </div>
+        </div>
+        ${renderTimeline()}
+      </article>
+    </section>
+    <section class="content-grid lower-grid">
+      ${renderSearchTermsPanel()}
+      ${renderApprovalPanel()}
+    </section>
+  `;
+  bindBoardEvents();
+}
+
+function renderSettingsSection() {
+  els.board.innerHTML = `
+    <section class="content-grid">
+      <article class="panel settings-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Connector contract</h2>
+            <p>Local server exposes a safe agent proxy and production-shaped API boundaries.</p>
+          </div>
+          <button class="ghost-button" data-open-api>API settings</button>
+        </div>
+        <div class="settings-grid">
+          ${renderSetting("Model proxy", state.apiEndpoint, "Keys stay on the server. Browser sends prompt plus structured context.")}
+          ${renderSetting("Approval gate", "preview -> approve -> execute -> log", "No account-changing action is treated as done until approved.")}
+          ${renderSetting("Data plane", "campaigns, search terms, profiles, operation logs", "Static local data today; Amazon Ads API connector next.")}
+          ${renderSetting("Safety state", state.pinned ? "Context pinned" : "Context follows selection", "Pinned mode prevents accidental context drift during analysis.")}
+        </div>
+      </article>
+      ${renderGithubPanel()}
+    </section>
+    <section class="content-grid lower-grid">
+      ${renderSourceMatrixPanel()}
+      ${renderApprovalPanel()}
+    </section>
+  `;
+  bindBoardEvents();
+}
+
+function renderCampaignHealthPanel() {
+  return `
+    <article class="panel performance-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Campaign health</h2>
+          <p>Ranked by risk, profit, and automation opportunity.</p>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Date range">
+          ${Object.keys(ranges).map((range) => `<button class="${range === state.range ? "active" : ""}" data-range="${range}">${range}</button>`).join("")}
+        </div>
+      </div>
+      <div class="campaign-table" role="table" aria-label="Campaigns">
+        <div class="table-row table-head" role="row">
+          <span>Campaign</span>
+          <span>Spend</span>
+          <span>ACOS</span>
+          <span>Opportunity</span>
+        </div>
+        ${filterItems(campaigns, ["name", "type", "objective", "opportunity"]).map(renderCampaignRow).join("")}
+      </div>
+    </article>
+  `;
+}
+
+function renderCampaignRow(item) {
+  return `
+    <button class="table-row ${item.id === state.selectedCampaignId ? "selected" : ""}" data-campaign="${item.id}" role="row">
+      <span>
+        <strong>${escapeHtml(item.name)}</strong>
+        <em>${escapeHtml(item.objective)} · stock ${item.inventoryDays}d</em>
+      </span>
+      <span>${fmtCurrency.format(item.spend[state.range])}</span>
+      <span>${fmtPercent.format(item.acos)}</span>
+      <span class="tag ${riskClass(item)}">${escapeHtml(item.opportunity)}</span>
+    </button>
+  `;
+}
+
+function renderSignalsPanel() {
+  return `
+    <article class="panel signal-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Copilot signals</h2>
+          <p>Signals blend ads, inventory, profit, and retail context.</p>
+        </div>
+      </div>
+      <div class="signal-list">
+        ${renderSignal("danger", "Discovery waste is rising", "8 search terms drove 79 clicks with zero orders.", "Explain why SP Auto Discovery ACOS rose and create executable actions.")}
+        ${renderSignal("ok", "Core keyword can scale", "CVR 15.8%, ACOS 12.3%, inventory supports 24 days.", "Create a ranking push plan for portable blender.")}
+        ${renderSignal("warning", "Inventory guardrail needed", "B0C-MINI-07 has 9 days to stockout; reduce non-brand spend first.", "Create low inventory advertising guardrails.")}
+      </div>
+    </article>
+  `;
+}
+
+function renderSignal(level, title, body, prompt) {
+  const icon = level === "ok" ? "+" : level === "warning" ? "#" : "!";
+  return `
+    <button class="signal-item" data-prompt="${escapeHtml(prompt)}">
+      <span class="signal-icon ${level}">${icon}</span>
+      <div>
+        <strong>${escapeHtml(title)}</strong>
+        <p>${escapeHtml(body)}</p>
+      </div>
+    </button>
+  `;
+}
+
+function renderPlaybookPanel(expanded = false) {
+  return `
+    <section class="panel playbook-panel ${expanded ? "expanded-panel" : ""}">
+      <div class="panel-header">
+        <div>
+          <h2>Industrial playbook library</h2>
+          <p>Productized from goal engines, rule stacks, stream bidding, AMC/DSP, and profit guardrails.</p>
+        </div>
+        <button class="ghost-button" data-ask-playbook>Combine</button>
+      </div>
+      <div class="playbook-grid">
+        ${filterItems(playbooks, ["source", "title", "inherits", "build", "status"]).map(renderPlaybookCard).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderPlaybookCard(item) {
+  return `
+    <article class="playbook-card">
+      <span>${escapeHtml(item.source)} · ${escapeHtml(item.status)}</span>
+      <strong>${escapeHtml(item.title)}</strong>
+      <p>${escapeHtml(item.inherits)}</p>
+      <em>${escapeHtml(item.build)}</em>
+      <button class="ghost-button" data-playbook-source="${escapeHtml(item.source)}">Use playbook</button>
+    </article>
+  `;
+}
+
+function renderSearchTermsPanel() {
+  const selectedTerms = filterItems(searchTerms, ["term", "action"]).filter((term) => {
+    return state.section !== "campaigns" || term.campaignId === state.selectedCampaignId;
+  });
+  return `
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Search term workbench</h2>
+          <p>Promote winners, reduce inefficient terms, and preview negatives.</p>
+        </div>
+        <button class="ghost-button" data-preview-negatives>Preview negatives</button>
+      </div>
+      <div class="search-term-table">
+        <div class="search-term-row table-head">
+          <span>Term</span><span>Clicks</span><span>Orders</span><span>ACOS</span><span>Action</span>
+        </div>
+        ${selectedTerms.map(renderSearchTermRow).join("") || `<div class="empty-state">No matching search terms.</div>`}
+      </div>
+    </article>
+  `;
+}
+
+function renderSearchTermRow(term) {
+  return `
+    <button class="search-term-row" data-term="${escapeHtml(term.term)}">
+      <span><strong>${escapeHtml(term.term)}</strong><em>${escapeHtml(campaignById(term.campaignId).name)}</em></span>
+      <span>${term.clicks}</span>
+      <span>${term.orders}</span>
+      <span>${term.acos == null ? "n/a" : fmtPercent.format(term.acos)}</span>
+      <span>${escapeHtml(term.action)}</span>
+    </button>
+  `;
+}
+
+function renderApprovalPanel() {
+  return `
+    <section class="panel action-console">
+      <div class="panel-header">
+        <div>
+          <h2>Pending approvals</h2>
+          <p>Every account-changing action is previewed before execution.</p>
+        </div>
+        <button class="ghost-button" data-approve-all>Approve all</button>
+      </div>
+      <div class="action-list">
+        ${state.actions.length ? state.actions.map(renderActionCard).join("") : `<div class="action-card"><strong>No pending actions</strong><p>Copilot-generated bid, negative, budget, or campaign actions appear here for approval.</p></div>`}
+      </div>
+    </section>
+  `;
+}
+
+function renderActionCard(action, index) {
+  return `
+    <article class="action-card">
+      <span class="status-pill ${action.status === "ready" ? "medium" : "low"}">${escapeHtml(action.status)}</span>
+      <strong>${escapeHtml(action.title)}</strong>
+      <p>${escapeHtml(action.body)}</p>
+      <footer>
+        <button class="ghost-button" data-reject="${index}">Reject</button>
+        <button class="primary-button" data-approve="${index}">Approve</button>
+      </footer>
+    </article>
+  `;
+}
+
+function renderSourceMatrixPanel() {
+  return `
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Platform inheritance map</h2>
+          <p>What we inherit as product primitives.</p>
+        </div>
+      </div>
+      <div class="source-matrix">
+        ${sourceMatrix.map(([primitive, source, build]) => `
+          <div class="source-row">
+            <strong>${escapeHtml(primitive)}</strong>
+            <span>${escapeHtml(source)}</span>
+            <p>${escapeHtml(build)}</p>
+          </div>
+        `).join("")}
+      </div>
+    </article>
+  `;
+}
+
+function renderGithubPanel() {
+  return `
+    <article class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Connector roadmap</h2>
+          <p>Reference projects for API clients and agent connectors.</p>
+        </div>
+      </div>
+      <div class="github-list">
+        ${githubRefs.map((item) => `
+          <a class="github-item" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span>${escapeHtml(item.use)}</span>
+          </a>
+        `).join("")}
+      </div>
+    </article>
+  `;
+}
+
+function renderRule(title, body, status) {
+  return `
+    <article class="rule-card">
+      <span>${escapeHtml(status)}</span>
+      <strong>${escapeHtml(title)}</strong>
+      <p>${escapeHtml(body)}</p>
+      <button class="ghost-button" data-rule="${escapeHtml(title)}">Simulate</button>
+    </article>
+  `;
+}
+
+function renderSetting(title, value, body) {
+  return `
+    <article class="setting-card">
+      <span>${escapeHtml(title)}</span>
+      <strong>${escapeHtml(value)}</strong>
+      <p>${escapeHtml(body)}</p>
+    </article>
+  `;
+}
+
+function renderTimeline() {
+  return `
+    <div class="timeline">
+      ${state.logs.map((log) => `
+        <div class="timeline-item">
+          <span>${escapeHtml(log.time)}</span>
+          <strong>${escapeHtml(log.event)}</strong>
+          <p>${escapeHtml(log.actor)} · ${escapeHtml(log.result)}</p>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function bindBoardEvents() {
+  els.board.querySelectorAll("[data-range]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.range = button.dataset.range;
+      renderMetrics();
+      renderBoard();
+      toast(`Date range switched to ${state.range}.`);
+    });
+  });
+
+  els.board.querySelectorAll("[data-campaign]").forEach((row) => {
+    row.addEventListener("click", () => {
+      state.selectedCampaignId = row.dataset.campaign;
+      if (!state.pinned) state.context = campaignById(row.dataset.campaign).name;
+      renderBoard();
+      renderContext();
+    });
+  });
+
+  els.board.querySelectorAll("[data-preview-campaign]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const campaign = campaignById(button.dataset.previewCampaign);
+      queueAction(createAction(`Preview ${campaign.opportunity.toLowerCase()} action`, campaign.nextAction, "CAMPAIGN_OPTIMIZATION_PREVIEW", campaign.id));
+    });
+  });
+
+  els.board.querySelectorAll("[data-prompt]").forEach((button) => {
+    button.addEventListener("click", () => askCopilot(button.dataset.prompt));
+  });
+
+  els.board.querySelectorAll("[data-playbook-source]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const playbook = playbooks.find((item) => item.source === button.dataset.playbookSource);
+      if (playbook) askCopilot(playbook.prompt);
+    });
+  });
+
+  const askPlaybook = els.board.querySelector("[data-ask-playbook]");
+  if (askPlaybook) {
+    askPlaybook.addEventListener("click", () => {
+      askCopilot("Combine the best ideas from Pacvue, Perpetua, Teikametrics, Intentwise, and Scale Insights into a practical MVP roadmap for this account.");
+    });
+  }
+
+  els.board.querySelectorAll("[data-term]").forEach((button) => {
+    button.addEventListener("click", () => askCopilot(`Analyze search term "${button.dataset.term}" and create an approval-ready action.`));
+  });
+
+  const previewNegatives = els.board.querySelector("[data-preview-negatives]");
+  if (previewNegatives) {
+    previewNegatives.addEventListener("click", () => {
+      queueAction(createAction("Preview negative search terms", "Add manual juicer and bottle replacement to a reviewable negative list before writing to Amazon Ads.", "NEGATIVE_KEYWORD_PREVIEW", state.selectedCampaignId));
+    });
+  }
+
+  els.board.querySelectorAll("[data-approve]").forEach((button) => {
+    button.addEventListener("click", () => approveAction(Number(button.dataset.approve)));
+  });
+
+  els.board.querySelectorAll("[data-reject]").forEach((button) => {
+    button.addEventListener("click", () => rejectAction(Number(button.dataset.reject)));
+  });
+
+  const approveAll = els.board.querySelector("[data-approve-all]");
+  if (approveAll) {
+    approveAll.addEventListener("click", () => {
+      const count = state.actions.length;
+      while (state.actions.length) approveAction(0, false);
+      renderBoard();
+      toast(`${count} actions approved and logged.`);
+    });
+  }
+
+  const generateReport = els.board.querySelector("[data-generate-report]");
+  if (generateReport) {
+    generateReport.addEventListener("click", () => askCopilot("Generate a weekly executive report with performance, what changed, risks, and approved actions."));
+  }
+
+  const createRule = els.board.querySelector("[data-create-rule]");
+  if (createRule) {
+    createRule.addEventListener("click", () => queueAction(createAction("Create stacked automation rule", "Simulate search-term waste + inventory guardrail + bid cooldown before activation.", "RULE_STACK_PREVIEW", state.selectedCampaignId)));
+  }
+
+  els.board.querySelectorAll("[data-rule]").forEach((button) => {
+    button.addEventListener("click", () => {
+      queueAction(createAction(`Simulate rule: ${button.dataset.rule}`, "Simulation completed with preview-only output. Review before enabling execution.", "RULE_SIMULATION", state.selectedCampaignId));
+    });
+  });
+
+  const openApi = els.board.querySelector("[data-open-api]");
+  if (openApi) {
+    openApi.addEventListener("click", () => document.querySelector("#apiSettings").click());
+  }
+}
+
+async function askCopilot(prompt) {
+  addMessage("user", prompt);
+  const pending = addMessage("assistant", "Analyzing live workspace state, campaign risk, search terms, rule stack, and approvals...");
+
+  try {
+    const response = await callAgent(prompt);
+    pending.textContent = response.answer || buildLocalAnswer(prompt);
+    if (response.actions?.length) {
+      response.actions.forEach((action) => queueAction(normalizeAction(action), false));
+      renderBoard();
+    }
+    logEvent("Agent", `Answered: ${shorten(prompt)}`, response.source || "ready");
+  } catch (error) {
+    pending.textContent = `${buildLocalAnswer(prompt)}\n\nModel status: ${error.message || "agent endpoint unavailable"}. Showing deterministic local workspace answer.`;
+    logEvent("Agent", `Fallback answer: ${shorten(prompt)}`, "local");
+    refreshModelStatus();
+  }
+}
+
+async function callAgent(prompt) {
+  const response = await fetch(state.apiEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(state.apiToken ? { Authorization: `Bearer ${state.apiToken}` } : {}),
+    },
+    body: JSON.stringify({
+      prompt,
+      context: buildAgentContext(),
+    }),
+  });
+
+  if (!response.ok) {
+    let detail = `Agent API failed: ${response.status}`;
+    try {
+      const errorBody = await response.json();
+      detail = errorBody.detail || errorBody.error || detail;
+    } catch {
+      // Keep the status-only message.
+    }
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+async function refreshModelStatus() {
+  try {
+    const response = await fetch("/api/status");
+    const status = await response.json();
+    els.modelStatus.textContent = status.minimaxEnabled ? "MiniMax: enabled" : "Local agent: ready";
+    els.modelStatus.title = status.minimaxEnabled
+      ? "MiniMax key is loaded on the server."
+      : "No model key is loaded. The local deterministic agent is active.";
+  } catch {
+    els.modelStatus.textContent = "Static mode";
+  }
+}
+
+function buildAgentContext() {
+  return {
+    workspace: "US Brand Alpha",
+    selectedContext: state.context,
+    selectedCampaign: getSelectedCampaign(),
+    pinnedContext: state.pinned,
+    marketplace: "ATVPDKIKX0DER",
+    currency: "USD",
+    dateRange: state.range,
+    metrics: ranges[state.range],
+    campaignSnapshot: campaigns,
+    searchTerms,
+    pendingActions: state.actions,
+    operationLogs: state.logs,
+    industrialPlaybooks: playbooks,
+    connectorRoadmap: githubRefs,
+    risks: [
+      "SP Auto Discovery has high-click zero-order search terms",
+      "B0C-MINI-07 inventory covers 9 days",
+      "Daily budget pacing is projected above target",
+    ],
+  };
+}
+
+function buildLocalAnswer(prompt) {
+  const lower = prompt.toLowerCase();
+  const selected = getSelectedCampaign();
+  const lines = [
+    `当前上下文：${state.context}，日期范围：${state.range}。`,
+    "",
+    "工业级执行模型：",
+    "1. Goal engine: every ASIN/campaign has target ACOS, budget, objective, lifecycle state.",
+    "2. Commerce guardrails: block scale actions when Buy Box, inventory, or margin is unsafe.",
+    "3. Rule stack: search-term waste, bid changes, budget pacing, and dayparting run as previews first.",
+    "4. Approval workflow: preview -> approve -> execute -> operation log.",
+    "",
+    `Selected campaign: ${selected.name}, ACOS ${fmtPercent.format(selected.acos)}, spend ${fmtCurrency.format(selected.spend[state.range])}.`,
+    `Recommended action: ${selected.nextAction}`,
+  ];
+
+  if (lower.includes("negative") || lower.includes("waste") || prompt.includes("否词")) {
+    lines.push("", "Negative preview: manual juicer and bottle replacement should enter a reviewable negative list; usb blender should be reduced first, not immediately negated.");
+  }
+
+  if (lower.includes("budget") || lower.includes("pacing") || prompt.includes("预算")) {
+    lines.push("", "Budget plan: reduce discovery budget 20%, move $600 to exact/video winners, and apply 11:00-18:00 dayparting only when inventory > 21 days.");
+  }
+
+  if (lower.includes("report") || prompt.includes("报告")) {
+    lines.push("", stripHtml(buildReportNarrative()));
+  }
+
+  return lines.join("\n");
+}
+
+function buildReportNarrative() {
+  const metrics = ranges[state.range];
+  const approved = state.logs.filter((log) => log.result === "Approved").length;
+  return `
+    <p><strong>Performance:</strong> ${fmtCurrency.format(metrics.adSales)} ad sales on ${fmtCurrency.format(metrics.spend)} spend, ACOS ${fmtPercent.format(metrics.acos)}, TACOS ${fmtPercent.format(metrics.tacos)}.</p>
+    <p><strong>What changed:</strong> discovery traffic is inefficient while exact and video winners are below target ACOS. Spend pacing is ${metrics.pacing}, so the agent should reallocate rather than broadly cut.</p>
+    <p><strong>Risk:</strong> scale actions must check Buy Box and inventory before execution. Current highest risk is SP Auto Discovery waste plus low-stock ASIN guardrails.</p>
+    <p><strong>Approved actions:</strong> ${approved} action${approved === 1 ? "" : "s"} approved in this session. Remaining previews stay in the approval queue.</p>
+  `;
+}
+
+function queueAction(action, rerender = true) {
+  state.actions = [action, ...state.actions].slice(0, 12);
+  logEvent("Agent", `Queued: ${action.title}`, "Needs approval");
+  if (rerender) {
+    renderBoard();
+    toast("Preview queued for approval.");
+  }
+}
+
+function approveAction(index, rerender = true) {
+  const action = state.actions.splice(index, 1)[0];
+  if (!action) return;
+  logEvent("Operator", `Approved: ${action.title}`, "Approved");
+  addMessage("assistant", `Approved preview: ${action.title}\nPayload: ${JSON.stringify(action.payload)}`);
+  if (rerender) {
+    renderBoard();
+    toast("Action approved and logged.");
+  }
+}
+
+function rejectAction(index) {
+  const action = state.actions.splice(index, 1)[0];
+  if (!action) return;
+  logEvent("Operator", `Rejected: ${action.title}`, "Rejected");
+  renderBoard();
+  toast("Action rejected.");
+}
+
+function logEvent(actor, event, result) {
+  const now = new Date();
+  state.logs = [
+    { time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), actor, event, result },
+    ...state.logs,
+  ].slice(0, 10);
+}
+
+function createAction(title, body, type, campaignId) {
+  return {
+    title,
+    body,
+    status: "ready",
+    payload: {
+      type,
+      campaignId,
+      context: "US Brand Alpha",
+      previewOnly: true,
+      createdAt: new Date().toISOString(),
+    },
+  };
+}
+
+function normalizeAction(action) {
+  return {
+    title: action.title || "Generated action preview",
+    body: action.body || "Review this generated change before execution.",
+    status: "ready",
+    payload: {
+      ...(action.payload || {}),
+      previewOnly: true,
+      createdAt: new Date().toISOString(),
+    },
+  };
+}
+
+function renderContext() {
+  els.contextLabel.textContent = `${state.pinned ? "Pinned" : "Context"}: ${state.context}`;
+  document.querySelector("#pinContext").classList.toggle("active", state.pinned);
+}
+
+function addMessage(role, content) {
+  const node = document.createElement("div");
+  node.className = `message ${role}`;
+  node.textContent = content;
+  els.messages.appendChild(node);
+  els.messages.scrollTop = els.messages.scrollHeight;
+  return node;
+}
+
+function metricCard(label, value, caption, tone) {
+  return `
+    <article class="metric-card">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(value)}</strong>
+      <em class="${tone}">${escapeHtml(caption)}</em>
+    </article>
+  `;
+}
+
+function filterItems(items, keys) {
+  if (!state.query) return items;
+  const query = state.query.toLowerCase();
+  return items.filter((item) => keys.some((key) => String(item[key] || "").toLowerCase().includes(query)));
+}
+
+function riskClass(campaign) {
+  if (campaign.risk === "high") return "danger";
+  if (campaign.risk === "medium") return "warning";
+  return "positive";
+}
+
+function campaignById(id) {
+  return campaigns.find((campaign) => campaign.id === id) || campaigns[0];
+}
+
+function getSelectedCampaign() {
+  return campaignById(state.selectedCampaignId);
+}
+
+function toast(message) {
+  let node = document.querySelector(".toast");
+  if (!node) {
+    node = document.createElement("div");
+    node.className = "toast";
+    document.body.appendChild(node);
+  }
+  node.textContent = message;
+  node.classList.add("show");
+  window.clearTimeout(toast.timer);
+  toast.timer = window.setTimeout(() => node.classList.remove("show"), 1800);
+}
+
+function shorten(value) {
+  return value.length > 42 ? `${value.slice(0, 42)}...` : value;
+}
+
+function stripHtml(value) {
+  const div = document.createElement("div");
+  div.innerHTML = value;
+  return div.textContent.replace(/\s+/g, " ").trim();
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+init();

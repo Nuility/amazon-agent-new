@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Amazon Ads Copilot</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="activity-bar" aria-label="Main navigation">
+        <button class="activity-button active" title="Dashboard" data-section="dashboard">总</button>
+        <button class="activity-button" title="Campaigns" data-section="campaigns">投</button>
+        <button class="activity-button" title="Playbooks" data-section="playbooks">规</button>
+        <button class="activity-button" title="Reports" data-section="reports">报</button>
+        <button class="activity-button" title="Settings" data-section="settings">设</button>
+      </aside>
+
+      <aside class="workspace-panel">
+        <div class="brand-block">
+          <span class="brand-mark">A</span>
+          <div>
+            <strong>Amazon Ads OS</strong>
+            <span>Industrial Copilot</span>
+          </div>
+        </div>
+
+        <div class="workspace-search">
+          <span>/</span>
+          <input id="globalSearch" type="search" placeholder="Search ASIN, campaign, keyword" />
+        </div>
+
+        <section class="workspace-group">
+          <h2>Workspace</h2>
+          <button class="workspace-item active" data-context="US Brand Alpha">US · Brand Alpha</button>
+          <button class="workspace-item" data-context="B0C-DAILY-01">B0C-DAILY-01 · Daily Blender</button>
+          <button class="workspace-item" data-context="SP Exact Core Terms">SP · Exact · Core Terms</button>
+          <button class="workspace-item" data-context="portable blender">portable blender</button>
+        </section>
+
+        <section class="workspace-group">
+          <h2>Operator Tasks</h2>
+          <button class="task-item" data-prompt="Find wasted search terms and create a negative keyword preview.">
+            <span class="task-dot danger"></span>
+            Search term waste
+          </button>
+          <button class="task-item" data-prompt="Check budget pacing and build a dayparting plan.">
+            <span class="task-dot warning"></span>
+            Budget pacing
+          </button>
+          <button class="task-item" data-prompt="Use inventory and TACOS to decide which ASINs should reduce spend.">
+            <span class="task-dot ok"></span>
+            Inventory guardrail
+          </button>
+        </section>
+
+        <section class="workspace-group">
+          <h2>Connected Ideas</h2>
+          <button class="workspace-item" data-playbook-jump="Pacvue">Pacvue commerce rules</button>
+          <button class="workspace-item" data-playbook-jump="Perpetua">Perpetua goal engine</button>
+          <button class="workspace-item" data-playbook-jump="Scale Insights">Scale rule stacking</button>
+        </section>
+      </aside>
+
+      <main class="main-stage">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Copilot for Amazon Ads</p>
+            <h1>Industrial advertising playbooks, adapted for our platform</h1>
+          </div>
+          <div class="topbar-actions">
+            <button id="openCommand" class="icon-button" title="Open command panel">K</button>
+            <button id="runDiagnosis" class="primary-button">Run diagnosis</button>
+          </div>
+        </header>
+
+        <section class="metric-grid" aria-label="Key metrics">
+          <article class="metric-card">
+            <span>Ad sales</span>
+            <strong>$128,430</strong>
+            <em class="positive">+18.4%</em>
+          </article>
+          <article class="metric-card">
+            <span>Spend</span>
+            <strong>$21,905</strong>
+            <em class="warning">Pacing fast</em>
+          </article>
+          <article class="metric-card">
+            <span>ACOS</span>
+            <strong>17.1%</strong>
+            <em class="positive">2.9% under target</em>
+          </article>
+          <article class="metric-card">
+            <span>TACOS</span>
+            <strong>8.6%</strong>
+            <em>Stable</em>
+          </article>
+        </section>
+
+        <section class="module-board" aria-label="Workspace modules">
+        <section class="content-grid">
+          <article class="panel performance-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Campaign health</h2>
+                <p>Ranked by risk, profit, and automation opportunity.</p>
+              </div>
+              <div class="segmented" role="tablist" aria-label="Date range">
+                <button class="active">7D</button>
+                <button>14D</button>
+                <button>30D</button>
+              </div>
+            </div>
+
+            <div class="campaign-table" role="table" aria-label="Campaigns">
+              <div class="table-row table-head" role="row">
+                <span>Campaign</span>
+                <span>Spend</span>
+                <span>ACOS</span>
+                <span>Opportunity</span>
+              </div>
+              <button class="table-row selected" data-campaign="SP Exact Core Terms" role="row">
+                <span>
+                  <strong>SP · Exact · Core Terms</strong>
+                  <em>Core exact keywords</em>
+                </span>
+                <span>$4,920</span>
+                <span>13.4%</span>
+                <span class="tag positive">Scale</span>
+              </button>
+              <button class="table-row" data-campaign="SP Auto Discovery" role="row">
+                <span>
+                  <strong>SP · Auto · Discovery</strong>
+                  <em>Search term harvesting</em>
+                </span>
+                <span>$3,140</span>
+                <span>31.8%</span>
+                <span class="tag danger">Negate</span>
+              </button>
+              <button class="table-row" data-campaign="SD Competitor ASIN" role="row">
+                <span>
+                  <strong>SD · Competitor ASIN</strong>
+                  <em>Competitor defense and attack</em>
+                </span>
+                <span>$2,430</span>
+                <span>22.1%</span>
+                <span class="tag warning">Tune bid</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="panel signal-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Copilot signals</h2>
+                <p>Signals blend ads, inventory, profit, and retail context.</p>
+              </div>
+            </div>
+
+            <div class="signal-list">
+              <button class="signal-item" data-prompt="Explain why SP Auto Discovery ACOS rose and create executable actions.">
+                <span class="signal-icon danger">!</span>
+                <div>
+                  <strong>Discovery waste is rising</strong>
+                  <p>8 search terms drove 79 clicks with zero orders.</p>
+                </div>
+              </button>
+              <button class="signal-item" data-prompt="Create a ranking push plan for portable blender.">
+                <span class="signal-icon ok">+</span>
+                <div>
+                  <strong>Core keyword can scale</strong>
+                  <p>CVR 15.8%, ACOS 12.3%, inventory supports 24 days.</p>
+                </div>
+              </button>
+              <button class="signal-item" data-prompt="Create low inventory advertising guardrails.">
+                <span class="signal-icon warning">#</span>
+                <div>
+                  <strong>B0C-MINI-07 inventory risk</strong>
+                  <p>9 days to stockout; reduce non-brand spend first.</p>
+                </div>
+              </button>
+            </div>
+          </article>
+        </section>
+
+        <section class="panel playbook-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Industrial playbook library</h2>
+              <p>Productized from proven platform patterns: goal engines, rule stacks, stream bidding, AMC/DSP, and profit guardrails.</p>
+            </div>
+            <button id="askPlaybook" class="ghost-button" title="Ask Copilot to combine">Ask Copilot to combine</button>
+          </div>
+          <div id="playbookLibrary" class="playbook-grid"></div>
+        </section>
+
+        <section class="content-grid lower-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Platform inheritance map</h2>
+                <p>What we inherit as product primitives.</p>
+              </div>
+            </div>
+            <div id="sourceMatrix" class="source-matrix"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>GitHub connector roadmap</h2>
+                <p>Reference projects for API clients and agent connectors.</p>
+              </div>
+            </div>
+            <div id="githubRefs" class="github-list"></div>
+          </article>
+        </section>
+
+        <section class="panel action-console">
+          <div class="panel-header">
+            <div>
+              <h2>Pending approvals</h2>
+              <p>Copilot previews every account-changing action before execution.</p>
+            </div>
+            <button id="approveAll" class="ghost-button">Approve all</button>
+          </div>
+          <div id="actionQueue" class="action-list"></div>
+        </section>
+        </section>
+      </main>
+
+      <aside class="copilot-panel" aria-label="Copilot">
+        <header class="copilot-header">
+          <div>
+            <p class="eyebrow">Agent</p>
+            <h2>Ads Copilot</h2>
+          </div>
+          <button id="clearChat" class="icon-button" title="Clear chat">x</button>
+        </header>
+
+        <div class="context-bar">
+          <span id="contextLabel">Context: US · Brand Alpha</span>
+          <span id="modelStatus">Model: checking</span>
+          <button id="pinContext" title="Pin context">*</button>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <div class="prompt-kit">
+          <button data-prompt="Diagnose ACOS with Pacvue profit guardrails and Perpetua target ACOS logic.">ACOS diagnosis</button>
+          <button data-prompt="Create negative keyword suggestions using Scale Insights style rules.">Negative terms</button>
+          <button data-prompt="Create a budget plan using Teikametrics hourly bidding and Perpetua goal logic.">Budget plan</button>
+        </div>
+
+        <form id="composer" class="composer">
+          <textarea id="promptInput" rows="3" placeholder="Ask about diagnosis, bids, negatives, budgets, reports..."></textarea>
+          <div class="composer-footer">
+            <button type="button" id="apiSettings" class="ghost-button">API</button>
+            <button type="submit" class="primary-button">Send</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+
+    <dialog id="commandDialog" class="command-dialog">
+      <form method="dialog">
+        <input id="commandInput" placeholder="Type command, e.g. create launch playbook" />
+        <div class="command-list">
+          <button value="diagnose">Diagnose current account</button>
+          <button value="negative">Generate negative terms</button>
+          <button value="budget">Recalculate budget pacing</button>
+          <button value="report">Generate weekly report</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="apiDialog" class="api-dialog">
+      <form method="dialog">
+        <h2>Agent API</h2>
+        <label>
+          API Endpoint
+          <input id="apiEndpoint" placeholder="/api/chat" />
+        </label>
+        <label>
+          API Token
+          <input id="apiToken" type="password" placeholder="Optional token for custom agent" />
+        </label>
+        <p>Default endpoint is the local server proxy. Keep model keys on the server, never in the browser.</p>
+        <div class="dialog-actions">
+          <button value="cancel" class="ghost-button">Cancel</button>
+          <button id="saveApi" value="save" class="primary-button">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
