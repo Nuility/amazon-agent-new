@@ -18,6 +18,7 @@ This prototype turns industrial Amazon advertising platform patterns into an ope
 - Platform inheritance map
 - GitHub connector roadmap
 - Copilot chat panel
+- Local chat sessions with new conversation and history restore
 - Pending approval queue
 - Local MiniMax proxy at `POST /api/chat`
 - Safe fallback response when no model key is configured
@@ -82,6 +83,47 @@ Default model:
 ```text
 MiniMax-M2.7
 ```
+
+## Local data import
+
+The app can read a local SQLite database before falling back to mock campaign
+data. This is useful for user-owned exports such as:
+
+```text
+D:\云码道\测试数据\Campaign Analyze_B08V4R84R1.csv
+```
+
+Import the local Campaign Analyze CSV files into the project database:
+
+```powershell
+python import_local_data.py "D:\云码道\测试数据"
+```
+
+The importer writes to:
+
+```text
+data/ads-local.db
+```
+
+`data/` is ignored by Git so user campaign exports and local database files stay
+out of the repository. You can override the database path with:
+
+```dotenv
+LOCAL_ADS_DB=data/ads-local.db
+LOCAL_DATA_FIRST=1
+```
+
+When MCP is unavailable or returns no campaigns, `GET /api/campaigns` now reads
+from this SQLite database before using the deterministic mock fallback. With
+`LOCAL_DATA_FIRST=1`, the local database is used before MCP so local file testing
+does not wait for an offline bridge.
+
+## Chat sessions
+
+The Copilot panel stores conversation sessions in browser local storage. `New`
+starts a clean conversation, while the Chat History list restores prior questions
+and answers. This is intentionally session history, not long-term account memory;
+database-backed memory tables are reserved for a later step.
 
 ## Amazon Ads MCP bridge
 

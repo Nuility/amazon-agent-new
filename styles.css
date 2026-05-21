@@ -794,6 +794,7 @@ button.table-row.selected {
 }
 
 .copilot-header {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -803,6 +804,119 @@ button.table-row.selected {
 
 .copilot-header h2 {
   margin: 0;
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-menu {
+  position: relative;
+}
+
+.history-toggle {
+  position: relative;
+}
+
+.history-toggle::before {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+}
+
+.history-toggle::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 7px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translate(2px, -1px) rotate(-8deg);
+  transform-origin: left bottom;
+}
+
+.history-popover {
+  position: absolute;
+  top: 42px;
+  right: 0;
+  z-index: 20;
+  width: min(320px, calc(var(--copilot-width) - 28px));
+  max-height: 360px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #10141d;
+  box-shadow: var(--shadow);
+}
+
+.history-popover[hidden] {
+  display: none;
+}
+
+.history-popover-header {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.chat-history-list {
+  display: grid;
+  gap: 6px;
+  max-height: 310px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.chat-history-item {
+  width: 100%;
+  min-height: 58px;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--soft);
+  text-align: left;
+}
+
+.chat-history-item:hover,
+.chat-history-item.active {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.chat-history-item strong,
+.chat-history-item span,
+.chat-history-item em {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-history-item strong {
+  font-size: 12px;
+}
+
+.chat-history-item span,
+.chat-history-item em {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.chat-history-empty {
+  padding: 14px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .context-bar {

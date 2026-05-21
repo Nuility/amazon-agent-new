@@ -1,6 +1,7 @@
 import json
 import mimetypes
 import os
+import sqlite3
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,6 +46,8 @@ MAP_USE_MCP = os.environ.get("MAP_USE_MCP", "").lower() in {"1", "true", "yes", 
 MCP_BRIDGE_URL = os.environ.get("MCP_BRIDGE_URL", "http://127.0.0.1:4190").rstrip("/")
 MCP_PROVIDER = os.environ.get("MCP_PROVIDER", "custom")
 MCP_TIMEOUT = int(os.environ.get("MCP_TIMEOUT", "15"))
+LOCAL_ADS_DB = Path(os.environ.get("LOCAL_ADS_DB", ROOT / "data" / "ads-local.db"))
+LOCAL_DATA_FIRST = os.environ.get("LOCAL_DATA_FIRST", "1").lower() in {"1", "true", "yes", "on"}
 
 CAMPAIGNS = [
     {
@@ -146,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                         "provider": MCP_PROVIDER,
                         "bridgeUrl": MCP_BRIDGE_URL,
                     },
+                    "localData": get_local_data_status(),
+                    "localDataFirst": LOCAL_DATA_FIRST,
                     "contracts": [
                         "GET /api/profiles",
                         "GET /api/campaigns",
@@ -326,6 +331,10 @@ def normalize_model_response(data, prompt):
 
 
 def get_profiles_snapshot():
+    local_status = get_local_data_status()
+    if LOCAL_DATA_FIRST and local_status["campaignCount"] > 0:
+        return local_profiles_snapshot(local_status)
+
     data = fetch_mcp_bridge("profiles")
     if data and isinstance(data.get("profiles"), list) and data["profiles"]:
         return {
@@ -333,6 +342,8 @@ def get_profiles_snapshot():
             "source": "mcp",
             "provider": data.get("provider", MCP_PROVIDER),
         }
+    if local_status["campaignCount"] > 0:
+        return local_profiles_snapshot(local_status)
     return {
         "profiles": PROFILES,
         "source": "mock",
@@ -342,12 +353,28 @@ def get_profiles_snapshot():
 
 
 def get_campaigns_snapshot():
+    local_campaigns = read_local_campaigns()
+    if LOCAL_DATA_FIRST and local_campaigns:
+        return {
+            "campaigns": local_campaigns,
+            "source": "sqlite",
+            "database": str(LOCAL_ADS_DB),
+            "mcpEnabled": MAP_USE_MCP,
+        }
+
     data = fetch_mcp_bridge("campaigns")
     if data and isinstance(data.get("campaigns"), list) and data["campaigns"]:
         return {
             "campaigns": data["campaigns"],
             "source": "mcp",
             "provider": data.get("provider", MCP_PROVIDER),
+        }
+    if local_campaigns:
+        return {
+            "campaigns": local_campaigns,
+            "source": "sqlite",
+            "database": str(LOCAL_ADS_DB),
+            "mcpEnabled": MAP_USE_MCP,
         }
     return {
         "campaigns": CAMPAIGNS,
@@ -371,6 +398,97 @@ def get_search_terms_snapshot():
         "provider": MCP_PROVIDER,
         "mcpEnabled": MAP_USE_MCP,
     }
+
+
+def local_profiles_snapshot(local_status):
+    return {
+        "profiles": [
+            {
+                "id": "local-test-data",
+                "profileId": "local-test-data",
+                "name": "Local Test Data",
+                "countryCode": "LOCAL",
+                "marketplaceId": "local-files",
+                "currencyCode": "USD",
+                "timezone": "Asia/Shanghai",
+            }
+        ],
+        "source": "sqlite",
+        "database": str(LOCAL_ADS_DB),
+        "campaignCount": local_status["campaignCount"],
+    }
+
+
+def get_local_data_status():
+    status = {
+        "enabled": LOCAL_ADS_DB.exists(),
+        "database": str(LOCAL_ADS_DB),
+        "campaignCount": 0,
+        "lastImportAt": None,
+    }
+    if not LOCAL_ADS_DB.exists():
+        return status
+    try:
+        with sqlite3.connect(LOCAL_ADS_DB) as conn:
+            status["campaignCount"] = conn.execute("SELECT COUNT(*) FROM local_campaigns").fetchone()[0]
+            row = conn.execute("SELECT imported_at FROM local_imports ORDER BY id DESC LIMIT 1").fetchone()
+            status["lastImportAt"] = row[0] if row else None
+    except sqlite3.Error as error:
+        status["error"] = str(error)
+    return status
+
+
+def read_local_campaigns():
+    if not LOCAL_ADS_DB.exists():
+        return []
+    try:
+        with sqlite3.connect(LOCAL_ADS_DB) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT id, name, type, objective, status, spend, sales, impressions,
+                       clicks, orders, daily_budget, acos, roas, ctr, cpc, cvr, risk,
+                       opportunity, next_action, create_date, sync_time, source_file,
+                       row_count, imported_at
+                FROM local_campaigns
+                ORDER BY
+                    CASE risk WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END,
+                    spend DESC
+                """
+            ).fetchall()
+    except sqlite3.Error:
+        return []
+
+    campaigns = []
+    for row in rows:
+        campaign = {
+            "id": row["id"],
+            "name": row["name"],
+            "type": row["type"],
+            "objective": row["objective"],
+            "status": row["status"],
+            "spend": row["spend"],
+            "sales": row["sales"],
+            "impressions": row["impressions"],
+            "clicks": row["clicks"],
+            "orders": row["orders"],
+            "dailyBudget": row["daily_budget"],
+            "acos": row["acos"],
+            "roas": row["roas"],
+            "ctr": row["ctr"],
+            "cpc": row["cpc"],
+            "cvr": row["cvr"],
+            "risk": row["risk"],
+            "opportunity": row["opportunity"],
+            "nextAction": row["next_action"],
+            "createDate": row["create_date"],
+            "syncTime": row["sync_time"],
+            "sourceFile": row["source_file"],
+            "rowCount": row["row_count"],
+            "importedAt": row["imported_at"],
+        }
+        campaigns.append(campaign)
+    return campaigns
 
 
 def fetch_mcp_bridge(resource):

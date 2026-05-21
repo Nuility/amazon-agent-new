@@ -60,6 +60,7 @@
           <button class="workspace-item" data-playbook-jump="Perpetua">Perpetua goal engine</button>
           <button class="workspace-item" data-playbook-jump="Scale Insights">Scale rule stacking</button>
         </section>
+
       </aside>
 
       <div
@@ -253,7 +254,23 @@
             <p class="eyebrow">Agent</p>
             <h2>Ads Copilot</h2>
           </div>
-          <button id="clearChat" class="icon-button" title="Clear chat">x</button>
+          <div class="chat-header-actions">
+            <button id="newChat" class="ghost-button" title="Start a new conversation">New</button>
+            <div class="history-menu">
+              <button
+                id="historyToggle"
+                class="icon-button history-toggle"
+                title="History"
+                aria-label="History"
+                aria-expanded="false"
+                type="button"
+              ></button>
+              <div id="historyPopover" class="history-popover" hidden>
+                <div class="history-popover-header">History</div>
+                <div id="chatHistoryList" class="chat-history-list"></div>
+              </div>
+            </div>
+          </div>
         </header>
 
         <div class="context-bar">

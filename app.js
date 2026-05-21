@@ -68,7 +68,7 @@ const ranges = {
   },
 };
 
-const campaigns = [
+let campaigns = [
   {
     id: "sp-exact-core",
     name: "SP - Exact - Core Terms",
@@ -227,6 +227,11 @@ const githubRefs = [
   },
 ];
 
+const chatStorageKeys = {
+  sessions: "adsCopilot.chatSessions",
+  activeId: "adsCopilot.activeChatSessionId",
+};
+
 const state = {
   section: "dashboard",
   range: "7D",
@@ -236,6 +241,8 @@ const state = {
   pinned: false,
   apiEndpoint: localStorage.getItem("adsCopilot.apiEndpoint") || "/api/chat",
   apiToken: localStorage.getItem("adsCopilot.apiToken") || "",
+  conversations: readStoredJson(chatStorageKeys.sessions, []),
+  activeConversationId: localStorage.getItem(chatStorageKeys.activeId) || "",
   actions: [
     createAction("Lower waste bids", "Reduce bids by 12% on six high-click, low-conversion targets. Estimated daily savings: $184.", "BID_UPDATE", "sp-auto-discovery"),
     createAction("Preview negative exact terms", "Add manual juicer, bottle replacement, and six other irrelevant search terms to a negative exact preview.", "NEGATIVE_KEYWORD_PREVIEW", "sp-auto-discovery"),
@@ -250,6 +257,9 @@ const state = {
 
 const els = {
   messages: document.querySelector("#messages"),
+  chatHistoryList: document.querySelector("#chatHistoryList"),
+  historyToggle: document.querySelector("#historyToggle"),
+  historyPopover: document.querySelector("#historyPopover"),
   composer: document.querySelector("#composer"),
   promptInput: document.querySelector("#promptInput"),
   contextLabel: document.querySelector("#contextLabel"),
@@ -276,14 +286,66 @@ const layoutPrefs = {
 };
 
 function init() {
+  ensureActiveConversation();
+  renderMessagesFromActiveConversation();
+  renderConversationHistory();
   renderApp();
   initResizableShell();
+  loadServerData();
   refreshModelStatus();
+  if (getActiveConversation().messages.length) {
+    wireEvents();
+    return;
+  }
   addMessage(
     "assistant",
     "工业级工作台已加载：左侧导航、日期切换、搜索、审批、报告和设置都是真实状态。你可以直接点击任一模块让我生成可审批动作。"
   );
   wireEvents();
+}
+
+async function loadServerData() {
+  try {
+    const response = await fetch("/api/campaigns");
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!Array.isArray(data.campaigns) || !data.campaigns.length) return;
+
+    campaigns = data.campaigns.map(normalizeServerCampaign);
+    state.selectedCampaignId = campaigns[0].id;
+    renderApp();
+    logEvent("System", `Loaded ${campaigns.length} campaigns from ${data.source || "server"}`, "Ready");
+  } catch {
+    // Static mock data remains available when the local server is not running.
+  }
+}
+
+function normalizeServerCampaign(item) {
+  const spend = Number(item.spend || 0);
+  const sales = Number(item.sales || 0);
+  return {
+    id: item.id || slugify(item.name || "campaign"),
+    name: item.name || "Unnamed campaign",
+    type: item.type || "Sponsored Products",
+    objective: item.objective || "Campaign optimization",
+    status: item.status || "unknown",
+    spend: item.spend && typeof item.spend === "object" ? item.spend : { "7D": spend, "14D": spend, "30D": spend },
+    sales: item.sales && typeof item.sales === "object" ? item.sales : { "7D": sales, "14D": sales, "30D": sales },
+    acos: item.acos ?? (sales > 0 ? spend / sales : 0),
+    tacos: item.tacos ?? item.acos ?? 0,
+    roas: item.roas ?? (spend > 0 ? sales / spend : 0),
+    cvr: item.cvr ?? 0,
+    inventoryDays: item.inventoryDays ?? 0,
+    buyBox: item.buyBox ?? 0,
+    opportunity: item.opportunity || "Hold",
+    risk: item.risk || "low",
+    nextAction: item.nextAction || "Review imported campaign performance.",
+    impressions: item.impressions ?? 0,
+    clicks: item.clicks ?? 0,
+    orders: item.orders ?? 0,
+    dailyBudget: item.dailyBudget ?? 0,
+    sourceFile: item.sourceFile || "",
+  };
 }
 
 function wireEvents() {
@@ -302,9 +364,17 @@ function wireEvents() {
     }
   });
 
-  document.querySelector("#clearChat").addEventListener("click", () => {
-    els.messages.innerHTML = "";
-    addMessage("assistant", "Chat cleared. Current workspace context is still active.");
+  document.querySelector("#newChat").addEventListener("click", () => createNewConversation());
+
+  els.historyToggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleHistoryPopover();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!els.historyPopover || els.historyPopover.hidden) return;
+    if (event.target.closest(".history-menu")) return;
+    closeHistoryPopover();
   });
 
   document.querySelector("#runDiagnosis").addEventListener("click", () => {
@@ -378,6 +448,15 @@ function wireEvents() {
   document.querySelectorAll(".prompt-kit [data-prompt]").forEach((button) => {
     button.addEventListener("click", () => askCopilot(button.dataset.prompt));
   });
+
+  if (els.chatHistoryList) {
+    els.chatHistoryList.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-chat-session]");
+      if (!item) return;
+      switchConversation(item.dataset.chatSession);
+      closeHistoryPopover();
+    });
+  }
 
   els.commandDialog.addEventListener("close", () => {
     const commandMap = {
@@ -1084,14 +1163,14 @@ async function askCopilot(prompt) {
 
   try {
     const response = await callAgent(prompt);
-    pending.textContent = response.answer || buildLocalAnswer(prompt);
+    updateMessage(pending, response.answer || buildLocalAnswer(prompt));
     if (response.actions?.length) {
       response.actions.forEach((action) => queueAction(normalizeAction(action), false));
       renderBoard();
     }
     logEvent("Agent", `Answered: ${shorten(prompt)}`, response.source || "ready");
   } catch (error) {
-    pending.textContent = `${buildLocalAnswer(prompt)}\n\nModel status: ${error.message || "agent endpoint unavailable"}. Showing deterministic local workspace answer.`;
+    updateMessage(pending, `${buildLocalAnswer(prompt)}\n\nModel status: ${error.message || "agent endpoint unavailable"}. Showing deterministic local workspace answer.`);
     logEvent("Agent", `Fallback answer: ${shorten(prompt)}`, "local");
     refreshModelStatus();
   }
@@ -1151,6 +1230,7 @@ function buildAgentContext() {
     searchTerms,
     pendingActions: state.actions,
     operationLogs: state.logs,
+    conversationMessages: getConversationContext(),
     industrialPlaybooks: playbooks,
     connectorRoadmap: githubRefs,
     risks: [
@@ -1267,17 +1347,178 @@ function normalizeAction(action) {
   };
 }
 
+function ensureActiveConversation() {
+  state.conversations = normalizeConversations(state.conversations);
+  let active = state.conversations.find((session) => session.id === state.activeConversationId);
+  if (!active) active = createConversationRecord();
+  state.activeConversationId = active.id;
+  persistConversations();
+}
+
+function createNewConversation() {
+  const active = getActiveConversation();
+  if (active && !active.messages.length) {
+    renderMessagesFromActiveConversation();
+    return;
+  }
+  const session = createConversationRecord();
+  state.activeConversationId = session.id;
+  persistConversations();
+  renderMessagesFromActiveConversation();
+  renderConversationHistory();
+  addWelcomeMessage();
+  toast("New conversation started.");
+}
+
+function createConversationRecord() {
+  const now = new Date().toISOString();
+  const session = {
+    id: `chat-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+    title: "New conversation",
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
+  };
+  state.conversations = [session, ...state.conversations].slice(0, 40);
+  return session;
+}
+
+function switchConversation(id) {
+  if (!state.conversations.some((session) => session.id === id)) return;
+  state.activeConversationId = id;
+  persistConversations();
+  renderMessagesFromActiveConversation();
+  renderConversationHistory();
+}
+
+function toggleHistoryPopover() {
+  if (!els.historyPopover || !els.historyToggle) return;
+  const nextOpen = els.historyPopover.hidden;
+  els.historyPopover.hidden = !nextOpen;
+  els.historyToggle.setAttribute("aria-expanded", String(nextOpen));
+  if (nextOpen) renderConversationHistory();
+}
+
+function closeHistoryPopover() {
+  if (!els.historyPopover || !els.historyToggle) return;
+  els.historyPopover.hidden = true;
+  els.historyToggle.setAttribute("aria-expanded", "false");
+}
+
+function getActiveConversation() {
+  return state.conversations.find((session) => session.id === state.activeConversationId) || state.conversations[0];
+}
+
+function addWelcomeMessage() {
+  addMessage(
+    "assistant",
+    "Workspace loaded. Ask about diagnosis, bids, negatives, budgets, reports, or click any module to generate approval-ready actions."
+  );
+}
+
+function renderMessagesFromActiveConversation() {
+  els.messages.innerHTML = "";
+  const session = getActiveConversation();
+  if (!session) return;
+  session.messages.forEach((message) => addMessage(message.role, message.content, { persist: false, id: message.id }));
+}
+
+function renderConversationHistory() {
+  if (!els.chatHistoryList) return;
+  const sessions = state.conversations.filter((session) => session.messages.some((message) => message.role === "user"));
+  if (!sessions.length) {
+    els.chatHistoryList.innerHTML = `<div class="chat-history-empty">No previous conversations.</div>`;
+    return;
+  }
+  els.chatHistoryList.innerHTML = sessions
+    .map((session) => {
+      const lastUser = [...session.messages].reverse().find((message) => message.role === "user");
+      const lastAssistant = [...session.messages].reverse().find((message) => message.role === "assistant");
+      const count = session.messages.filter((message) => message.role === "user").length;
+      const active = session.id === state.activeConversationId ? " active" : "";
+      return `
+        <button class="chat-history-item${active}" data-chat-session="${escapeHtml(session.id)}">
+          <strong>${escapeHtml(lastUser ? shorten(stripHtml(lastUser.content)) : session.title || "New conversation")}</strong>
+          <span>${escapeHtml(lastAssistant ? shorten(stripHtml(lastAssistant.content)) : "No answer yet")}</span>
+          <em>${count} turn${count === 1 ? "" : "s"}</em>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function persistConversations() {
+  localStorage.setItem(chatStorageKeys.sessions, JSON.stringify(state.conversations));
+  localStorage.setItem(chatStorageKeys.activeId, state.activeConversationId);
+}
+
+function normalizeConversations(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((session) => session && session.id)
+    .map((session) => ({
+      id: String(session.id),
+      title: session.title || "New conversation",
+      createdAt: session.createdAt || new Date().toISOString(),
+      updatedAt: session.updatedAt || session.createdAt || new Date().toISOString(),
+      messages: Array.isArray(session.messages)
+        ? session.messages
+            .filter((message) => message && message.role && typeof message.content === "string")
+            .map((message) => ({
+              id: message.id || `msg-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+              role: message.role,
+              content: message.content,
+              createdAt: message.createdAt || new Date().toISOString(),
+            }))
+        : [],
+    }));
+}
+
+function saveMessage(role, content, id) {
+  const session = getActiveConversation();
+  if (!session) return;
+  const now = new Date().toISOString();
+  session.messages.push({ id, role, content, createdAt: now });
+  session.updatedAt = now;
+  if (role === "user" && (!session.title || session.title === "New conversation")) {
+    session.title = shorten(content, 48);
+  }
+  state.conversations = [session, ...state.conversations.filter((item) => item.id !== session.id)].slice(0, 40);
+  persistConversations();
+  renderConversationHistory();
+}
+
+function updateMessage(node, content) {
+  node.textContent = content;
+  const session = getActiveConversation();
+  const message = session?.messages.find((item) => item.id === node.dataset.messageId);
+  if (message) {
+    message.content = content;
+    session.updatedAt = new Date().toISOString();
+    persistConversations();
+    renderConversationHistory();
+  }
+}
+
+function getConversationContext() {
+  const session = getActiveConversation();
+  return session ? session.messages.slice(-12).map(({ role, content, createdAt }) => ({ role, content, createdAt })) : [];
+}
+
 function renderContext() {
   els.contextLabel.textContent = `${state.pinned ? "Pinned" : "Context"}: ${state.context}`;
   document.querySelector("#pinContext").classList.toggle("active", state.pinned);
 }
 
-function addMessage(role, content) {
+function addMessage(role, content, options = {}) {
   const node = document.createElement("div");
   node.className = `message ${role}`;
   node.textContent = content;
+  const messageId = options.id || `msg-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  node.dataset.messageId = messageId;
   els.messages.appendChild(node);
   els.messages.scrollTop = els.messages.scrollHeight;
+  if (options.persist !== false) saveMessage(role, content, messageId);
   return node;
 }
 
