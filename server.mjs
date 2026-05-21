@@ -1,14 +1,46 @@
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+loadEnvFile(path.join(__dirname, ".env"));
+
 const PORT = Number(process.env.PORT || 4188);
 const HOST = process.env.HOST || "127.0.0.1";
-const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || "";
+const MINIMAX_API_KEY = readSecret("MINIMAX_API_KEY");
 const MINIMAX_MODEL = process.env.MINIMAX_MODEL || "MiniMax-M2.7";
 const MINIMAX_URL = "https://api.minimaxi.com/anthropic/v1/messages";
+
+function loadEnvFile(filePath) {
+  try {
+    const lines = readFileSync(filePath, "utf8").split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#") || !line.includes("=")) continue;
+      const [key, ...valueParts] = line.split("=");
+      const value = valueParts.join("=").trim().replace(/^['"]|['"]$/g, "");
+      if (key.trim() && process.env[key.trim()] === undefined) {
+        process.env[key.trim()] = value;
+      }
+    }
+  } catch {
+    // Missing .env is fine; production should normally use real environment secrets.
+  }
+}
+
+function readSecret(name) {
+  const filePath = process.env[`${name}_FILE`];
+  if (filePath) {
+    try {
+      return readFileSync(filePath, "utf8").trim();
+    } catch {
+      return "";
+    }
+  }
+  return process.env[name] || "";
+}
 
 const campaigns = [
   { id: "sp-exact-core", name: "SP - Exact - Core Terms", type: "Sponsored Products", objective: "Profit scale", spend: 4920, sales: 36716, acos: 0.134, cvr: 0.158, inventoryDays: 24, buyBox: 0.96, risk: "low" },

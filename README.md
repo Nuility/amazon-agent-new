@@ -27,6 +27,38 @@ This prototype turns industrial Amazon advertising platform patterns into an ope
 
 Keep model keys on the server. Do not put them in browser code.
 
+On Windows, you can start the prototype with one click:
+
+```powershell
+.\start.bat
+```
+
+If `MINIMAX_API_KEY` is not configured, the app still starts in local-agent
+fallback mode and shows a warning in the terminal.
+
+Create a local `.env` from `.env.example`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then set one of these values in `.env`:
+
+```dotenv
+MINIMAX_API_KEY=your MiniMax key
+```
+
+For servers, Docker, CI, or any host where secrets should live outside the
+project directory, prefer a secret file:
+
+```dotenv
+MINIMAX_API_KEY_FILE=C:\secrets\minimax-api-key.txt
+```
+
+The app loads `.env` automatically. `.env` and `.env.*` are ignored by Git, so
+the repository can move between machines while each host injects its own secret.
+Environment variables still take precedence over values in `.env`.
+
 ```powershell
 $env:MINIMAX_API_KEY="your MiniMax key"
 python server.py
@@ -50,6 +82,66 @@ Default model:
 ```text
 MiniMax-M2.7
 ```
+
+## Amazon Ads MCP bridge
+
+This project can use an upstream Amazon Ads MCP server through the local bridge in
+`mcp-bridge.mjs`. The app keeps the current UI, approval workflow, and local
+fallback data while the bridge supplies production-shaped profiles, campaigns,
+and search terms.
+
+Recommended providers from `amazon-ads-industrial-mcp-integration.md`:
+
+- `ppcprophet`: best fit for profile management, account diagnosis, search term
+  performance, wasted spend, and change analysis.
+- `marketplaceadpros`: best fit for Amazon Ads entities, reports,
+  recommendations, and future execute-layer mapping.
+- `custom`: any JSON-RPC MCP endpoint that supports `tools/list` and
+  `tools/call`.
+
+Start the bridge first:
+
+```powershell
+$env:MCP_PROVIDER="ppcprophet"
+$env:MCP_REMOTE_URL="http://127.0.0.1:3000/mcp"
+$env:MCP_BEARER_TOKEN="your MCP token"
+$env:MCP_PROFILE_ID="optional profile id"
+node mcp-bridge.mjs
+```
+
+For a server-side secret file, use `MCP_BEARER_TOKEN_FILE` instead of putting
+the token directly in `.env`.
+
+For MarketplaceAdPros:
+
+```powershell
+$env:MCP_PROVIDER="marketplaceadpros"
+$env:MCP_REMOTE_URL="https://your-marketplaceadpros-mcp-endpoint.example.com/mcp"
+$env:MCP_BEARER_TOKEN="your MarketplaceAdPros token"
+$env:MCP_PROFILE_ID="optional profile id"
+node mcp-bridge.mjs
+```
+
+Then start the app with MCP enabled:
+
+```powershell
+$env:MAP_USE_MCP="1"
+$env:MCP_BRIDGE_URL="http://127.0.0.1:4190"
+python server.py
+```
+
+Useful bridge checks:
+
+```text
+GET http://127.0.0.1:4190/health
+GET http://127.0.0.1:4190/tools
+GET http://127.0.0.1:4190/profiles
+GET http://127.0.0.1:4190/campaigns
+GET http://127.0.0.1:4190/search-terms
+```
+
+If the MCP server is offline, unavailable, or returns no rows, the main app falls
+back to the local mock snapshots.
 
 ## Agent contract
 
@@ -98,10 +190,14 @@ Response:
 
 ## Local API contracts
 
-- `GET /campaigns`
-- `GET /search-terms`
-- `POST /actions/preview`
-- `POST /actions/execute`
-- `GET /operation-logs`
+- `GET /api/status`
+- `GET /api/profiles`
+- `GET /api/campaigns`
+- `GET /api/search-terms`
+- `GET /api/playbooks`
+- `GET /api/operation-logs`
+- `POST /api/chat`
+- `POST /api/actions/preview`
+- `POST /api/actions/execute`
 
 Every account-changing action should flow through `preview -> approve -> execute -> log`.

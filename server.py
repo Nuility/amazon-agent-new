@@ -7,13 +7,44 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+
+def load_env_file(path):
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip("'\"")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def read_secret(name):
+    secret_file = os.environ.get(f"{name}_FILE")
+    if secret_file:
+        try:
+            return Path(secret_file).expanduser().read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+    return os.environ.get(name, "")
+
+
 ROOT = Path(__file__).resolve().parent
+load_env_file(ROOT / ".env")
+
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "4188"))
-MINIMAX_API_KEY = os.environ.get("MINIMAX_API_KEY", "")
+MINIMAX_API_KEY = read_secret("MINIMAX_API_KEY")
 MINIMAX_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMax-M2.7")
 MINIMAX_TIMEOUT = int(os.environ.get("MINIMAX_TIMEOUT", "90"))
 MINIMAX_URL = "https://api.minimaxi.com/anthropic/v1/messages"
+MAP_USE_MCP = os.environ.get("MAP_USE_MCP", "").lower() in {"1", "true", "yes", "on"}
+MCP_BRIDGE_URL = os.environ.get("MCP_BRIDGE_URL", "http://127.0.0.1:4190").rstrip("/")
+MCP_PROVIDER = os.environ.get("MCP_PROVIDER", "custom")
+MCP_TIMEOUT = int(os.environ.get("MCP_TIMEOUT", "15"))
 
 CAMPAIGNS = [
     {
@@ -72,6 +103,18 @@ SEARCH_TERMS = [
     {"term": "bottle replacement", "campaignId": "sd-competitor-asin", "clicks": 34, "orders": 0, "spend": 71, "sales": 0, "acos": None},
 ]
 
+PROFILES = [
+    {
+        "id": "mock-profile-us",
+        "profileId": "mock-profile-us",
+        "name": "US Brand Alpha",
+        "countryCode": "US",
+        "marketplaceId": "ATVPDKIKX0DER",
+        "currencyCode": "USD",
+        "timezone": "America/Los_Angeles",
+    }
+]
+
 PLAYBOOKS = [
     "Pacvue-style commerce guardrails: inventory, Buy Box, margin, and retail signals.",
     "Perpetua-style goal objects: target ACOS, budget, objective, and lifecycle state.",
@@ -98,7 +141,13 @@ class Handler(BaseHTTPRequestHandler):
                     "minimaxEnabled": bool(MINIMAX_API_KEY),
                     "mode": "model" if MINIMAX_API_KEY else "local-agent",
                     "runtime": "python",
+                    "mcp": {
+                        "enabled": MAP_USE_MCP,
+                        "provider": MCP_PROVIDER,
+                        "bridgeUrl": MCP_BRIDGE_URL,
+                    },
                     "contracts": [
+                        "GET /api/profiles",
                         "GET /api/campaigns",
                         "GET /api/search-terms",
                         "POST /api/chat",
@@ -109,12 +158,16 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/profiles":
+            self.send_json(get_profiles_snapshot())
+            return
+
         if path == "/api/campaigns":
-            self.send_json({"campaigns": CAMPAIGNS})
+            self.send_json(get_campaigns_snapshot())
             return
 
         if path == "/api/search-terms":
-            self.send_json({"searchTerms": SEARCH_TERMS})
+            self.send_json(get_search_terms_snapshot())
             return
 
         if path == "/api/playbooks":
@@ -165,6 +218,9 @@ class Handler(BaseHTTPRequestHandler):
     def handle_chat(self, body):
         prompt = str(body.get("prompt", "")).strip()
         context = body.get("context", {})
+        campaign_snapshot = get_campaigns_snapshot()
+        search_term_snapshot = get_search_terms_snapshot()
+        profile_snapshot = get_profiles_snapshot()
 
         if not prompt:
             self.send_json({"error": "Missing prompt"}, status=400)
@@ -189,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                     "content": [
                         {
                             "type": "text",
-                            "text": f"User request: {prompt}\n\nAdvertising context:\n{json.dumps({**context, 'serverCampaigns': CAMPAIGNS, 'serverSearchTerms': SEARCH_TERMS}, ensure_ascii=False, indent=2)}",
+                            "text": f"User request: {prompt}\n\nAdvertising context:\n{json.dumps({**context, 'serverProfiles': profile_snapshot, 'serverCampaigns': campaign_snapshot, 'serverSearchTerms': search_term_snapshot}, ensure_ascii=False, indent=2)}",
                         }
                     ],
                 }
@@ -267,6 +323,66 @@ def normalize_model_response(data, prompt):
         "rawUsage": data.get("usage"),
         "source": "minimax",
     }
+
+
+def get_profiles_snapshot():
+    data = fetch_mcp_bridge("profiles")
+    if data and isinstance(data.get("profiles"), list) and data["profiles"]:
+        return {
+            "profiles": data["profiles"],
+            "source": "mcp",
+            "provider": data.get("provider", MCP_PROVIDER),
+        }
+    return {
+        "profiles": PROFILES,
+        "source": "mock",
+        "provider": MCP_PROVIDER,
+        "mcpEnabled": MAP_USE_MCP,
+    }
+
+
+def get_campaigns_snapshot():
+    data = fetch_mcp_bridge("campaigns")
+    if data and isinstance(data.get("campaigns"), list) and data["campaigns"]:
+        return {
+            "campaigns": data["campaigns"],
+            "source": "mcp",
+            "provider": data.get("provider", MCP_PROVIDER),
+        }
+    return {
+        "campaigns": CAMPAIGNS,
+        "source": "mock",
+        "provider": MCP_PROVIDER,
+        "mcpEnabled": MAP_USE_MCP,
+    }
+
+
+def get_search_terms_snapshot():
+    data = fetch_mcp_bridge("search-terms")
+    if data and isinstance(data.get("searchTerms"), list) and data["searchTerms"]:
+        return {
+            "searchTerms": data["searchTerms"],
+            "source": "mcp",
+            "provider": data.get("provider", MCP_PROVIDER),
+        }
+    return {
+        "searchTerms": SEARCH_TERMS,
+        "source": "mock",
+        "provider": MCP_PROVIDER,
+        "mcpEnabled": MAP_USE_MCP,
+    }
+
+
+def fetch_mcp_bridge(resource):
+    if not MAP_USE_MCP:
+        return None
+    url = f"{MCP_BRIDGE_URL}/{resource.lstrip('/')}"
+    try:
+        req = Request(url, headers={"Accept": "application/json"}, method="GET")
+        with urlopen(req, timeout=MCP_TIMEOUT) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
 
 
 def build_fallback_response(prompt, context):

@@ -15,6 +15,9 @@
   --teal: #56d7cf;
   --focus: #98c1ff;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+  --workspace-width: 266px;
+  --copilot-width: 386px;
+  --module-row-height: 42px;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -44,12 +47,51 @@ button {
   cursor: pointer;
 }
 
+.layout-dragging,
+.layout-dragging * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.panel-resize-dragging,
+.panel-resize-dragging * {
+  cursor: nwse-resize !important;
+  user-select: none !important;
+}
+
 .app-shell {
   display: grid;
-  grid-template-columns: 52px 266px minmax(520px, 1fr) 386px;
+  grid-template-columns:
+    52px
+    minmax(176px, var(--workspace-width))
+    6px
+    minmax(420px, 1fr)
+    6px
+    minmax(260px, var(--copilot-width));
   height: 100vh;
   min-height: 0;
   overflow: hidden;
+}
+
+.shell-resizer {
+  position: relative;
+  z-index: 5;
+  width: 6px;
+  background: linear-gradient(90deg, transparent, rgba(100, 168, 255, 0.1), transparent);
+  cursor: col-resize;
+}
+
+.shell-resizer::before {
+  content: "";
+  position: absolute;
+  inset: 0 -3px;
+}
+
+.shell-resizer:hover,
+.shell-resizer.dragging,
+.shell-resizer:focus-visible {
+  background: rgba(100, 168, 255, 0.36);
+  outline: 0;
 }
 
 .activity-bar {
@@ -318,7 +360,7 @@ h2 {
 
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 12px;
   min-height: 0;
   margin-bottom: 0;
@@ -333,6 +375,7 @@ h2 {
 }
 
 .metric-card {
+  container-type: inline-size;
   min-height: 110px;
   padding: 16px;
 }
@@ -348,7 +391,9 @@ h2 {
 .metric-card strong {
   display: block;
   margin: 10px 0 8px;
-  font-size: 25px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(18px, 16cqw, 25px);
 }
 
 .content-grid {
@@ -360,36 +405,102 @@ h2 {
 
 .module-board {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
-  grid-template-rows: minmax(0, 1.1fr) minmax(0, 0.95fr) minmax(0, 0.9fr);
+  container: board / inline-size;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--module-row-height);
+  align-content: start;
   gap: 14px;
   min-height: 0;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
 }
 
-.module-board > .content-grid:first-child {
-  grid-column: 1 / -1;
-}
-
-.module-board > .playbook-panel {
-  grid-column: 1;
-}
-
-.module-board > .action-console {
-  grid-column: 2;
-  grid-row: 2;
-}
-
-.module-board > .lower-grid {
-  grid-column: 1 / -1;
+.module-board .content-grid {
+  display: contents;
 }
 
 .panel {
+  --panel-col-span: 6;
+  --panel-row-span: 6;
+  container: panel / inline-size;
+  position: relative;
   display: flex;
   flex-direction: column;
+  grid-column: span var(--panel-col-span);
+  grid-row: span var(--panel-row-span);
   min-height: 0;
   overflow: hidden;
   padding: 16px;
+}
+
+.performance-panel {
+  --panel-col-span: 8;
+  --panel-row-span: 7;
+}
+
+.signal-panel {
+  --panel-col-span: 4;
+  --panel-row-span: 7;
+}
+
+.playbook-panel {
+  --panel-col-span: 8;
+  --panel-row-span: 8;
+}
+
+.action-console {
+  --panel-col-span: 4;
+  --panel-row-span: 8;
+}
+
+.report-panel,
+.settings-panel {
+  --panel-col-span: 8;
+  --panel-row-span: 7;
+}
+
+.detail-panel {
+  --panel-col-span: 4;
+  --panel-row-span: 7;
+}
+
+.expanded-panel {
+  --panel-col-span: 12;
+  --panel-row-span: 10;
+}
+
+.panel.is-resizing {
+  border-color: rgba(100, 168, 255, 0.78);
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px rgba(100, 168, 255, 0.28);
+  user-select: none;
+}
+
+.panel-resize-grip {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 4;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 5px;
+  background:
+    linear-gradient(135deg, transparent 0 46%, rgba(154, 167, 188, 0.7) 48% 52%, transparent 54%),
+    linear-gradient(135deg, transparent 0 66%, rgba(154, 167, 188, 0.5) 68% 72%, transparent 74%);
+  color: transparent;
+  cursor: nwse-resize;
+  opacity: 0.34;
+}
+
+.panel:hover .panel-resize-grip,
+.panel-resize-grip:focus-visible,
+.panel.is-resizing .panel-resize-grip {
+  opacity: 1;
+  outline: 0;
 }
 
 .panel-header {
@@ -544,7 +655,7 @@ button.table-row.selected {
 
 .playbook-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   align-content: start;
   gap: 10px;
   min-height: 0;
@@ -633,7 +744,7 @@ button.table-row.selected {
 
 .action-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
   align-content: start;
   gap: 10px;
   min-height: 0;
@@ -861,10 +972,6 @@ dialog::backdrop {
   line-height: 1.5;
 }
 
-.expanded-panel {
-  grid-column: 1 / -1 !important;
-}
-
 .detail-panel {
   gap: 12px;
 }
@@ -1058,6 +1165,105 @@ dialog::backdrop {
   color: var(--muted);
 }
 
+@container board (max-width: 760px) {
+  .module-board .panel {
+    --panel-col-span: 12;
+  }
+
+  .module-board .performance-panel,
+  .module-board .signal-panel,
+  .module-board .detail-panel,
+  .module-board .report-panel,
+  .module-board .settings-panel {
+    --panel-row-span: 7;
+  }
+
+  .module-board .playbook-panel,
+  .module-board .action-console {
+    --panel-row-span: 8;
+  }
+}
+
+@container panel (max-width: 560px) {
+  .panel {
+    padding: 12px;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .panel-header h2 {
+    font-size: 14px;
+  }
+
+  .panel-header p {
+    display: none;
+  }
+
+  .campaign-table {
+    gap: 3px;
+  }
+
+  .table-row {
+    grid-template-columns: minmax(120px, 1fr) 62px 52px;
+    min-height: 46px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .table-row > span:nth-child(4) {
+    display: none;
+  }
+
+  .table-row em {
+    display: none;
+  }
+
+  .signal-item {
+    grid-template-columns: 28px 1fr;
+    min-height: 62px;
+    padding: 8px;
+  }
+
+  .signal-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .playbook-grid,
+  .action-list,
+  .detail-grid,
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .source-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .search-term-row {
+    grid-template-columns: minmax(116px, 1fr) 40px 40px minmax(92px, 0.8fr);
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .search-term-row > span:nth-child(4) {
+    display: none;
+  }
+
+  .action-card p,
+  .playbook-card p,
+  .playbook-card em {
+    font-size: 12px;
+  }
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1096,7 +1302,13 @@ textarea:focus-visible {
   }
 
   .app-shell {
-    grid-template-columns: 52px 190px minmax(420px, 1fr) 300px;
+    grid-template-columns:
+      52px
+      minmax(150px, var(--workspace-width))
+      6px
+      minmax(360px, 1fr)
+      6px
+      minmax(220px, var(--copilot-width));
   }
 
   .main-stage {
@@ -1133,7 +1345,7 @@ textarea:focus-visible {
   }
 
   .metric-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
     gap: 8px;
   }
 
@@ -1149,9 +1361,6 @@ textarea:focus-visible {
 
   .metric-card strong {
     margin: 5px 0 3px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 16px;
   }
 
@@ -1193,7 +1402,7 @@ textarea:focus-visible {
 
   .action-list,
   .playbook-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
   }
 
   .playbook-card {
@@ -1216,17 +1425,9 @@ textarea:focus-visible {
     padding: 10px;
   }
 
-  .content-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
   .module-board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows:
-      minmax(0, 0.85fr)
-      minmax(0, 1.05fr)
-      minmax(0, 1.1fr);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: 38px;
     gap: 10px;
   }
 
@@ -1249,24 +1450,13 @@ textarea:focus-visible {
     font-weight: 800;
   }
 
-  .module-board > .content-grid:first-child,
-  .module-board > .lower-grid {
-    grid-column: 1 / -1;
-    grid-row: auto;
-  }
-
-  .module-board > .playbook-panel {
-    grid-column: 1;
-  }
-
-  .module-board > .action-console {
-    grid-column: 2;
-    grid-row: 2;
+  .module-board .content-grid {
+    display: contents;
   }
 
   .detail-grid,
   .settings-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
     gap: 8px;
   }
 
@@ -1292,5 +1482,107 @@ textarea:focus-visible {
   .timeline-item,
   .report-output {
     padding: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  body {
+    min-width: 0;
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+
+  .app-shell {
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-rows: auto minmax(680px, 92vh) minmax(500px, 72vh);
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .activity-bar {
+    position: sticky;
+    top: 0;
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    height: 100vh;
+    padding: 10px 6px;
+  }
+
+  .activity-button,
+  .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .shell-resizer {
+    display: none;
+  }
+
+  .workspace-panel {
+    grid-column: 2;
+    grid-row: 1;
+    height: auto;
+    max-height: 45vh;
+    padding: 12px;
+    overflow: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .workspace-group:nth-of-type(1),
+  .workspace-group:nth-of-type(2),
+  .workspace-group:nth-of-type(3) {
+    flex: none;
+  }
+
+  .main-stage {
+    grid-column: 2;
+    grid-row: 2;
+    height: 92vh;
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .topbar {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  h1 {
+    white-space: normal;
+    font-size: 24px;
+  }
+
+  .metric-grid {
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  }
+
+  .module-board {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: 38px;
+  }
+
+  .module-board .panel {
+    --panel-col-span: 12;
+  }
+
+  .copilot-panel {
+    grid-column: 2;
+    grid-row: 3;
+    height: 72vh;
+    min-height: 500px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .prompt-kit {
+    grid-template-columns: 1fr;
   }
 }

@@ -216,14 +216,14 @@ const githubRefs = [
     use: "TypeScript Amazon Ads API SDK reference.",
   },
   {
-    name: "amazon-advertising-api-sdk",
-    url: "https://github.com/ScaleLeap/amazon-advertising-api-sdk",
-    use: "Generated SDK patterns and model types.",
+    name: "amazon-ads-mcp",
+    url: "https://github.com/ppcprophet/amazon-ads-mcp",
+    use: "MCP tools for profiles, performance, search terms, wasted spend, and write previews.",
   },
   {
-    name: "amazon_ads_mcp",
-    url: "https://github.com/KuudoAI/amazon_ads_mcp",
-    use: "Agent/MCP style connector ideas.",
+    name: "amazon-ads-mcp-server",
+    url: "https://github.com/MarketplaceAdPros/amazon-ads-mcp-server",
+    use: "Amazon Ads MCP connector for entities, reports, recommendations, and experiments.",
   },
 ];
 
@@ -265,8 +265,19 @@ const els = {
   globalSearch: document.querySelector("#globalSearch"),
 };
 
+const layoutStorageKeys = {
+  shell: "adsCopilot.shellLayout",
+  panels: "adsCopilot.panelLayout",
+};
+
+const layoutPrefs = {
+  shell: readStoredJson(layoutStorageKeys.shell, {}),
+  panels: readStoredJson(layoutStorageKeys.panels, {}),
+};
+
 function init() {
   renderApp();
+  initResizableShell();
   refreshModelStatus();
   addMessage(
     "assistant",
@@ -550,7 +561,7 @@ function renderSettingsSection() {
         <div class="settings-grid">
           ${renderSetting("Model proxy", state.apiEndpoint, "Keys stay on the server. Browser sends prompt plus structured context.")}
           ${renderSetting("Approval gate", "preview -> approve -> execute -> log", "No account-changing action is treated as done until approved.")}
-          ${renderSetting("Data plane", "campaigns, search terms, profiles, operation logs", "Static local data today; Amazon Ads API connector next.")}
+          ${renderSetting("Data plane", "profiles, campaigns, search terms, operation logs", "MCP bridge first when enabled; deterministic local mock remains the fallback.")}
           ${renderSetting("Safety state", state.pinned ? "Context pinned" : "Context follows selection", "Pinned mode prevents accidental context drift during analysis.")}
         </div>
       </article>
@@ -900,6 +911,171 @@ function bindBoardEvents() {
   if (openApi) {
     openApi.addEventListener("click", () => document.querySelector("#apiSettings").click());
   }
+
+  enhanceResizablePanels();
+}
+
+function initResizableShell() {
+  applyShellLayout();
+
+  document.querySelectorAll("[data-shell-resizer]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      const side = handle.dataset.shellResizer;
+      const startX = event.clientX;
+      const startWidth = getShellWidth(side);
+
+      handle.classList.add("dragging");
+      document.body.classList.add("layout-dragging");
+      handle.setPointerCapture(event.pointerId);
+
+      const onPointerMove = (moveEvent) => {
+        const delta = moveEvent.clientX - startX;
+        const nextWidth = side === "workspace" ? startWidth + delta : startWidth - delta;
+        setShellWidth(side, nextWidth);
+      };
+
+      const onPointerUp = () => {
+        handle.classList.remove("dragging");
+        document.body.classList.remove("layout-dragging");
+        saveShellLayout();
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+      };
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    });
+
+    handle.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      event.preventDefault();
+      const side = handle.dataset.shellResizer;
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const step = event.shiftKey ? 48 : 16;
+      setShellWidth(side, getShellWidth(side) + (side === "workspace" ? direction : -direction) * step);
+      saveShellLayout();
+    });
+  });
+}
+
+function applyShellLayout() {
+  if (Number.isFinite(layoutPrefs.shell.workspace)) {
+    document.documentElement.style.setProperty("--workspace-width", `${layoutPrefs.shell.workspace}px`);
+  }
+  if (Number.isFinite(layoutPrefs.shell.copilot)) {
+    document.documentElement.style.setProperty("--copilot-width", `${layoutPrefs.shell.copilot}px`);
+  }
+}
+
+function getShellWidth(side) {
+  const property = side === "workspace" ? "--workspace-width" : "--copilot-width";
+  const fallback = side === "workspace" ? 266 : 386;
+  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(property));
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function setShellWidth(side, width) {
+  const limits = side === "workspace" ? [150, 420] : [240, 620];
+  const nextWidth = clamp(Math.round(width), limits[0], limits[1]);
+  const property = side === "workspace" ? "--workspace-width" : "--copilot-width";
+  document.documentElement.style.setProperty(property, `${nextWidth}px`);
+  layoutPrefs.shell[side] = nextWidth;
+}
+
+function saveShellLayout() {
+  localStorage.setItem(layoutStorageKeys.shell, JSON.stringify(layoutPrefs.shell));
+}
+
+function enhanceResizablePanels() {
+  els.board.querySelectorAll(".panel").forEach((panel) => {
+    const panelId = getPanelId(panel);
+    const storageId = `${state.section}:${panelId}`;
+    panel.dataset.panelId = storageId;
+
+    const saved = layoutPrefs.panels[storageId];
+    if (saved) applyPanelSpan(panel, saved.cols, saved.rows);
+
+    if (!panel.querySelector(".panel-resize-grip")) {
+      const grip = document.createElement("button");
+      grip.type = "button";
+      grip.className = "panel-resize-grip";
+      grip.title = "Drag to resize module. Double-click to reset.";
+      grip.setAttribute("aria-label", "Resize module");
+      panel.appendChild(grip);
+
+      grip.addEventListener("pointerdown", (event) => startPanelResize(event, panel, storageId));
+      grip.addEventListener("dblclick", (event) => {
+        event.preventDefault();
+        delete layoutPrefs.panels[storageId];
+        panel.style.removeProperty("--panel-col-span");
+        panel.style.removeProperty("--panel-row-span");
+        savePanelLayout();
+      });
+    }
+  });
+}
+
+function startPanelResize(event, panel, storageId) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  const boardStyles = getComputedStyle(els.board);
+  const gap = parseFloat(boardStyles.gap) || 0;
+  const colUnit = Math.max(44, (els.board.clientWidth - gap * 11) / 12 + gap);
+  const rowUnit = Math.max(32, parseFloat(boardStyles.gridAutoRows) + gap || 42);
+  const startX = event.clientX;
+  const startY = event.clientY;
+  const startCols = getPanelSpan(panel, "--panel-col-span", 6);
+  const startRows = getPanelSpan(panel, "--panel-row-span", 6);
+
+  panel.classList.add("is-resizing");
+  document.body.classList.add("panel-resize-dragging");
+  event.currentTarget.setPointerCapture(event.pointerId);
+
+  const onPointerMove = (moveEvent) => {
+    const cols = clamp(startCols + Math.round((moveEvent.clientX - startX) / colUnit), 3, 12);
+    const rows = clamp(startRows + Math.round((moveEvent.clientY - startY) / rowUnit), 4, 18);
+    applyPanelSpan(panel, cols, rows);
+    layoutPrefs.panels[storageId] = { cols, rows };
+  };
+
+  const onPointerUp = () => {
+    panel.classList.remove("is-resizing");
+    document.body.classList.remove("panel-resize-dragging");
+    savePanelLayout();
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+  };
+
+  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
+}
+
+function applyPanelSpan(panel, cols, rows) {
+  panel.style.setProperty("--panel-col-span", clamp(Number(cols) || 6, 3, 12));
+  panel.style.setProperty("--panel-row-span", clamp(Number(rows) || 6, 4, 18));
+}
+
+function getPanelSpan(panel, property, fallback) {
+  const inlineValue = parseInt(panel.style.getPropertyValue(property), 10);
+  if (Number.isFinite(inlineValue)) return inlineValue;
+  const computedValue = parseInt(getComputedStyle(panel).getPropertyValue(property), 10);
+  return Number.isFinite(computedValue) ? computedValue : fallback;
+}
+
+function getPanelId(panel) {
+  const title = panel.querySelector("h2")?.textContent || "module";
+  const roleClass = [...panel.classList].find((className) => className !== "panel" && className.endsWith("-panel")) || "panel";
+  return `${roleClass}-${slugify(title)}`;
+}
+
+function savePanelLayout() {
+  localStorage.setItem(layoutStorageKeys.panels, JSON.stringify(layoutPrefs.panels));
 }
 
 async function askCopilot(prompt) {
@@ -951,7 +1127,8 @@ async function refreshModelStatus() {
   try {
     const response = await fetch("/api/status");
     const status = await response.json();
-    els.modelStatus.textContent = status.minimaxEnabled ? "MiniMax: enabled" : "Local agent: ready";
+    const mcpLabel = status.mcp?.enabled ? ` + MCP: ${status.mcp.provider}` : "";
+    els.modelStatus.textContent = status.minimaxEnabled ? `MiniMax: enabled${mcpLabel}` : `Local agent: ready${mcpLabel}`;
     els.modelStatus.title = status.minimaxEnabled
       ? "MiniMax key is loaded on the server."
       : "No model key is loaded. The local deterministic agent is active.";
@@ -1149,6 +1326,27 @@ function toast(message) {
 
 function shorten(value) {
   return value.length > 42 ? `${value.slice(0, 42)}...` : value;
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function slugify(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 48) || "module";
+}
+
+function readStoredJson(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    return value && typeof value === "object" ? value : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function stripHtml(value) {
