@@ -506,6 +506,9 @@ def fetch_mcp_bridge(resource):
 def build_fallback_response(prompt, context):
     selected = context.get("selectedCampaign") or CAMPAIGNS[0]
     metrics = context.get("metrics") or {}
+    intent = detect_intent(prompt)
+    if intent == "metric_suggestion":
+        return {"error": "Model call failed.", "source": "local-agent-unavailable"}
     answer = [
         "本地 Agent 已完成诊断，当前没有依赖外部模型也可以运行。",
         "",
@@ -519,7 +522,6 @@ def build_fallback_response(prompt, context):
         "4. 所有动作必须进入 approval queue，并写入 operation log。",
     ]
 
-    intent = detect_intent(prompt)
     if intent == "budget":
         answer.extend(["", "预算建议：Discovery 下调 20%，释放预算转入 Core Exact 和 SBV Launch，并加 11:00-18:00 分时规则。"])
     elif intent == "negative":
@@ -528,8 +530,8 @@ def build_fallback_response(prompt, context):
         spend = metrics.get("spend", 21905)
         sales = metrics.get("adSales", 128430)
         answer.extend(["", f"报告摘要：广告销售 ${sales:,.0f}，花费 ${spend:,.0f}，主要增长来自 exact/video，主要浪费来自 discovery search terms。"])
-
-    return {"answer": "\n".join(answer), "actions": infer_actions(prompt), "source": "local-agent"}
+    response = {"answer": "\n".join(answer), "actions": infer_actions(prompt), "source": "local-agent"}
+    return response
 
 
 def infer_actions(prompt):
@@ -578,6 +580,8 @@ def build_action_diff(action):
 
 def detect_intent(prompt):
     lower = prompt.lower()
+    if "metricsuggestion" in lower or "custom dashboard metric" in lower or "add metric" in lower or "指标" in prompt:
+        return "metric_suggestion"
     if any(word in lower for word in ["negative", "waste", "search term"]) or any(word in prompt for word in ["否词", "浪费", "搜索词"]):
         return "negative"
     if any(word in lower for word in ["budget", "pacing", "dayparting"]) or any(word in prompt for word in ["预算", "分时"]):

@@ -79,6 +79,10 @@
             <h1>Industrial advertising playbooks, adapted for our platform</h1>
           </div>
           <div class="topbar-actions">
+            <button id="languageToggle" class="language-toggle" type="button" title="Switch to Chinese" aria-label="Switch to Chinese">
+              <span class="language-flag" aria-hidden="true">🇨🇳</span>
+              <span class="language-label">中文</span>
+            </button>
             <button id="openCommand" class="icon-button" title="Open command panel">K</button>
             <button id="runDiagnosis" class="primary-button">Run diagnosis</button>
           </div>
@@ -328,6 +332,38 @@
       </form>
     </dialog>
 
+    <dialog id="metricDialog" class="api-dialog">
+      <form method="dialog">
+        <h2>Add metric</h2>
+        <label>
+          Metric name
+          <input id="metricName" maxlength="28" placeholder="e.g. Conversion rate" />
+        </label>
+        <label>
+          Value
+          <input id="metricValue" maxlength="18" placeholder="e.g. 12.4%" />
+        </label>
+        <label>
+          Note
+          <input id="metricNote" maxlength="36" placeholder="Optional short note" />
+        </label>
+        <label>
+          Source file
+          <input id="metricFile" type="file" accept=".csv,.txt,.json" />
+        </label>
+        <div class="metric-helper-actions">
+          <button id="suggestMetric" type="button" class="ghost-button">Suggest from workspace</button>
+          <button id="fillMetricFromFile" type="button" class="ghost-button">Fill from file</button>
+        </div>
+        <p id="metricHelperText">Custom metrics are saved on this device and stay compact so the dashboard remains readable.</p>
+        <div class="dialog-actions">
+          <button value="cancel" class="ghost-button">Cancel</button>
+          <button id="saveMetric" value="save" class="primary-button">Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="./i18n.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

@@ -232,6 +232,9 @@ const chatStorageKeys = {
   activeId: "adsCopilot.activeChatSessionId",
 };
 
+const customMetricStorageKey = "adsCopilot.customMetrics";
+const maxCustomMetrics = 8;
+
 const state = {
   section: "dashboard",
   range: "7D",
@@ -243,6 +246,7 @@ const state = {
   apiToken: localStorage.getItem("adsCopilot.apiToken") || "",
   conversations: readStoredJson(chatStorageKeys.sessions, []),
   activeConversationId: localStorage.getItem(chatStorageKeys.activeId) || "",
+  customMetrics: normalizeCustomMetrics(readStoredJson(customMetricStorageKey, [])),
   actions: [
     createAction("Lower waste bids", "Reduce bids by 12% on six high-click, low-conversion targets. Estimated daily savings: $184.", "BID_UPDATE", "sp-auto-discovery"),
     createAction("Preview negative exact terms", "Add manual juicer, bottle replacement, and six other irrelevant search terms to a negative exact preview.", "NEGATIVE_KEYWORD_PREVIEW", "sp-auto-discovery"),
@@ -269,6 +273,12 @@ const els = {
   apiDialog: document.querySelector("#apiDialog"),
   apiEndpoint: document.querySelector("#apiEndpoint"),
   apiToken: document.querySelector("#apiToken"),
+  metricDialog: document.querySelector("#metricDialog"),
+  metricName: document.querySelector("#metricName"),
+  metricValue: document.querySelector("#metricValue"),
+  metricNote: document.querySelector("#metricNote"),
+  metricFile: document.querySelector("#metricFile"),
+  metricHelperText: document.querySelector("#metricHelperText"),
   topbar: document.querySelector(".topbar"),
   metricGrid: document.querySelector(".metric-grid"),
   board: document.querySelector(".module-board"),
@@ -366,6 +376,11 @@ function wireEvents() {
 
   document.querySelector("#newChat").addEventListener("click", () => createNewConversation());
 
+  document.querySelector("#languageToggle")?.addEventListener("click", () => {
+    window.AppI18n?.toggleLocale();
+    refreshModelStatus();
+  });
+
   els.historyToggle.addEventListener("click", (event) => {
     event.stopPropagation();
     toggleHistoryPopover();
@@ -398,6 +413,32 @@ function wireEvents() {
     localStorage.setItem("adsCopilot.apiEndpoint", state.apiEndpoint);
     localStorage.setItem("adsCopilot.apiToken", state.apiToken);
     toast("API configuration saved.");
+  });
+
+  els.metricGrid.addEventListener("click", (event) => {
+    const addMetric = event.target.closest("[data-add-metric]");
+    if (addMetric) {
+      openMetricDialog();
+      return;
+    }
+
+    const removeMetric = event.target.closest("[data-remove-metric]");
+    if (removeMetric) {
+      removeCustomMetric(removeMetric.dataset.removeMetric);
+    }
+  });
+
+  document.querySelector("#saveMetric").addEventListener("click", (event) => {
+    event.preventDefault();
+    saveCustomMetricFromDialog();
+  });
+
+  document.querySelector("#suggestMetric").addEventListener("click", async () => {
+    await suggestMetricWithAgent();
+  });
+
+  document.querySelector("#fillMetricFromFile").addEventListener("click", () => {
+    fillMetricFromSelectedFile();
   });
 
   document.querySelector("#pinContext").addEventListener("click", () => {
@@ -476,6 +517,7 @@ function renderApp() {
   renderBoard();
   renderContext();
   renderActivity();
+  window.AppI18n?.translateTree(document.body);
 }
 
 function switchSection(section) {
@@ -506,7 +548,10 @@ function renderMetrics() {
     metricCard("Spend", fmtCurrency.format(metrics.spend), `Pacing ${metrics.pacing}`, "warning"),
     metricCard("ACOS", fmtPercent.format(metrics.acos), "2.9% under target", "positive"),
     metricCard("TACOS", fmtPercent.format(metrics.tacos), `ROAS ${metrics.roas.toFixed(2)}`, ""),
+    ...state.customMetrics.map(customMetricCard),
+    addMetricCard(),
   ].join("");
+  window.AppI18n?.translateTree(els.metricGrid);
 }
 
 function renderBoard() {
@@ -1226,6 +1271,7 @@ function buildAgentContext() {
     currency: "USD",
     dateRange: state.range,
     metrics: ranges[state.range],
+    customMetrics: state.customMetrics,
     campaignSnapshot: campaigns,
     searchTerms,
     pendingActions: state.actions,
@@ -1244,25 +1290,50 @@ function buildAgentContext() {
 function buildLocalAnswer(prompt) {
   const lower = prompt.toLowerCase();
   const selected = getSelectedCampaign();
-  const lines = [
-    `当前上下文：${state.context}，日期范围：${state.range}。`,
-    "",
-    "工业级执行模型：",
-    "1. Goal engine: every ASIN/campaign has target ACOS, budget, objective, lifecycle state.",
-    "2. Commerce guardrails: block scale actions when Buy Box, inventory, or margin is unsafe.",
-    "3. Rule stack: search-term waste, bid changes, budget pacing, and dayparting run as previews first.",
-    "4. Approval workflow: preview -> approve -> execute -> operation log.",
-    "",
-    `Selected campaign: ${selected.name}, ACOS ${fmtPercent.format(selected.acos)}, spend ${fmtCurrency.format(selected.spend[state.range])}.`,
-    `Recommended action: ${selected.nextAction}`,
-  ];
+  const zh = window.AppI18n?.isChinese();
+  const translate = window.AppI18n?.translate || ((value) => value);
+  const lines = zh
+    ? [
+        `当前上下文：${translate(state.context)}，日期范围：${state.range}。`,
+        "",
+        "工业级执行模型：",
+        "1. 目标引擎：每个 ASIN/广告活动都有目标 ACOS、预算、目标和生命周期状态。",
+        "2. 商业护栏：当 Buy Box、库存或利润率不安全时阻止扩量动作。",
+        "3. 规则栈：搜索词浪费、竞价变更、预算进度和分时投放都先作为预览运行。",
+        "4. 审批流：预览 -> 审批 -> 执行 -> 操作日志。",
+        "",
+        `选中的广告活动：${translate(selected.name)}，ACOS ${fmtPercent.format(selected.acos)}，花费 ${fmtCurrency.format(selected.spend[state.range])}。`,
+        `建议动作：${translate(selected.nextAction)}`,
+      ]
+    : [
+        `Current context: ${state.context}, date range: ${state.range}.`,
+        "",
+        "Industrial execution model:",
+        "1. Goal engine: every ASIN/campaign has target ACOS, budget, objective, lifecycle state.",
+        "2. Commerce guardrails: block scale actions when Buy Box, inventory, or margin is unsafe.",
+        "3. Rule stack: search-term waste, bid changes, budget pacing, and dayparting run as previews first.",
+        "4. Approval workflow: preview -> approve -> execute -> operation log.",
+        "",
+        `Selected campaign: ${selected.name}, ACOS ${fmtPercent.format(selected.acos)}, spend ${fmtCurrency.format(selected.spend[state.range])}.`,
+        `Recommended action: ${selected.nextAction}`,
+      ];
 
-  if (lower.includes("negative") || lower.includes("waste") || prompt.includes("否词")) {
-    lines.push("", "Negative preview: manual juicer and bottle replacement should enter a reviewable negative list; usb blender should be reduced first, not immediately negated.");
+  if (lower.includes("negative") || lower.includes("waste") || prompt.includes("否词") || prompt.includes("浪费")) {
+    lines.push(
+      "",
+      zh
+        ? "否词预览：manual juicer 和 bottle replacement 应进入可复核的否定列表；usb blender 应先降价，而不是立即否定。"
+        : "Negative preview: manual juicer and bottle replacement should enter a reviewable negative list; usb blender should be reduced first, not immediately negated."
+    );
   }
 
   if (lower.includes("budget") || lower.includes("pacing") || prompt.includes("预算")) {
-    lines.push("", "Budget plan: reduce discovery budget 20%, move $600 to exact/video winners, and apply 11:00-18:00 dayparting only when inventory > 21 days.");
+    lines.push(
+      "",
+      zh
+        ? "预算计划：探索活动预算降低 20%，把 $600 转给精准/视频赢家活动，并且仅在库存 > 21 天时应用 11:00-18:00 分时投放。"
+        : "Budget plan: reduce discovery budget 20%, move $600 to exact/video winners, and apply 11:00-18:00 dayparting only when inventory > 21 days."
+    );
   }
 
   if (lower.includes("report") || prompt.includes("报告")) {
@@ -1275,6 +1346,14 @@ function buildLocalAnswer(prompt) {
 function buildReportNarrative() {
   const metrics = ranges[state.range];
   const approved = state.logs.filter((log) => log.result === "Approved").length;
+  if (window.AppI18n?.isChinese()) {
+    return `
+      <p><strong>表现：</strong>${fmtCurrency.format(metrics.adSales)} 广告销售额，花费 ${fmtCurrency.format(metrics.spend)}，ACOS ${fmtPercent.format(metrics.acos)}，TACOS ${fmtPercent.format(metrics.tacos)}。</p>
+      <p><strong>变化：</strong>探索流量效率偏低，而精准和视频赢家活动低于目标 ACOS。花费进度为 ${metrics.pacing}，智能体应优先重新分配预算，而不是全面削减。</p>
+      <p><strong>风险：</strong>扩量动作必须先检查 Buy Box 和库存。当前最高风险是 SP 自动探索浪费以及低库存 ASIN 护栏。</p>
+      <p><strong>已批准动作：</strong>本会话已批准 ${approved} 个动作。剩余预览继续停留在审批队列。</p>
+    `;
+  }
   return `
     <p><strong>Performance:</strong> ${fmtCurrency.format(metrics.adSales)} ad sales on ${fmtCurrency.format(metrics.spend)} spend, ACOS ${fmtPercent.format(metrics.acos)}, TACOS ${fmtPercent.format(metrics.tacos)}.</p>
     <p><strong>What changed:</strong> discovery traffic is inefficient while exact and video winners are below target ACOS. Spend pacing is ${metrics.pacing}, so the agent should reallocate rather than broadly cut.</p>
@@ -1532,6 +1611,328 @@ function metricCard(label, value, caption, tone) {
   `;
 }
 
+function customMetricCard(metric) {
+  return `
+    <article class="metric-card custom-metric-card">
+      <button class="metric-remove" type="button" title="Remove metric" aria-label="Remove metric" data-remove-metric="${escapeHtml(metric.id)}">×</button>
+      <span>${escapeHtml(metric.label)}</span>
+      <strong>${escapeHtml(metric.value)}</strong>
+      <em>${escapeHtml(metric.note || "Custom metric")}</em>
+    </article>
+  `;
+}
+
+function addMetricCard() {
+  const disabled = state.customMetrics.length >= maxCustomMetrics ? " disabled" : "";
+  const title = state.customMetrics.length >= maxCustomMetrics ? "Custom metric limit reached" : "Add metric";
+  const note = state.customMetrics.length >= maxCustomMetrics ? "Remove one to add another" : "Add a metric you track";
+  return `
+    <button class="metric-card metric-add-card" type="button" title="${title}" aria-label="${title}" data-add-metric${disabled}>
+      <span>Custom</span>
+      <strong>+</strong>
+      <em>${note}</em>
+    </button>
+  `;
+}
+
+function openMetricDialog() {
+  if (state.customMetrics.length >= maxCustomMetrics) {
+    toast("Custom metric limit reached.");
+    return;
+  }
+  els.metricName.value = "";
+  els.metricValue.value = "";
+  els.metricNote.value = "";
+  els.metricFile.value = "";
+  els.metricHelperText.textContent = "Custom metrics are saved on this device and stay compact so the dashboard remains readable.";
+  els.metricDialog.showModal();
+  window.AppI18n?.translateTree(els.metricDialog);
+  requestAnimationFrame(() => els.metricName.focus());
+}
+
+function fillMetricSuggestion(metric) {
+  if (!metric) return;
+  els.metricName.value = metric.label;
+  els.metricValue.value = metric.value;
+  els.metricNote.value = metric.note;
+  els.metricHelperText.textContent = metric.reason || "Metric draft filled by the assistant.";
+  window.AppI18n?.translateTree(els.metricDialog);
+}
+
+async function suggestMetricWithAgent() {
+  const button = document.querySelector("#suggestMetric");
+  button.disabled = true;
+  const previousText = button.textContent;
+  button.textContent = "Asking agent...";
+  els.metricHelperText.textContent = "Agent is reading the current workspace and preparing a metric draft.";
+  window.AppI18n?.translateTree(els.metricDialog);
+
+  try {
+    const response = await callMetricSuggestionAgent();
+    const suggestion = normalizeMetricSuggestion(response.metricSuggestion || parseMetricSuggestion(response.answer));
+    if (suggestion) {
+      fillMetricSuggestion({ ...suggestion, reason: suggestion.reason || "Metric draft filled by the agent." });
+      toast("Metric draft filled by agent.");
+      return;
+    }
+    showMetricAgentFailure();
+  } catch (error) {
+    showMetricAgentFailure();
+  } finally {
+    button.disabled = false;
+    button.textContent = previousText;
+    window.AppI18n?.translateTree(els.metricDialog);
+  }
+}
+
+function showMetricAgentFailure() {
+  els.metricHelperText.textContent = "Model call failed.";
+  toast("Model call failed.");
+  window.AppI18n?.translateTree(els.metricDialog);
+}
+
+async function callMetricSuggestionAgent() {
+  const selected = getSelectedCampaign();
+  const response = await fetch(state.apiEndpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(state.apiToken ? { Authorization: `Bearer ${state.apiToken}` } : {}),
+    },
+    body: JSON.stringify({
+      prompt: [
+        "Suggest one custom dashboard metric for the Add Metric dialog.",
+        "Return JSON only with this shape:",
+        '{"metricSuggestion":{"label":"short metric name","value":"display value","note":"short note","reason":"why this helps"}}',
+        "Use the selected campaign and current date range. Prefer a metric the dashboard does not already show.",
+        `Selected campaign: ${selected.name}.`,
+      ].join("\n"),
+      context: buildAgentContext(),
+      responseFormat: "metricSuggestion",
+    }),
+  });
+
+  if (!response.ok) throw new Error(`Agent failed: ${response.status}`);
+  return response.json();
+}
+
+function parseMetricSuggestion(answer) {
+  if (!answer) return null;
+  const match = String(answer).match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    const parsed = JSON.parse(match[0]);
+    return parsed.metricSuggestion || parsed;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeMetricSuggestion(value) {
+  if (!value || typeof value !== "object") return null;
+  const label = String(value.label || value.name || "").trim().slice(0, 28);
+  const metricValue = String(value.value || "").trim().slice(0, 18);
+  if (!label || !metricValue) return null;
+  return {
+    label,
+    value: metricValue,
+    note: String(value.note || value.description || "Agent suggested metric").trim().slice(0, 36),
+    reason: String(value.reason || "").trim(),
+  };
+}
+
+function suggestMetricFromWorkspace() {
+  const selected = getSelectedCampaign();
+  const candidates = [
+    {
+      label: "CVR",
+      value: fmtPercent.format(selected.cvr),
+      note: `${selected.name} conversion rate`,
+      reason: "Suggested from the selected campaign conversion rate.",
+    },
+    {
+      label: "ROAS",
+      value: (selected.sales[state.range] / Math.max(selected.spend[state.range], 1)).toFixed(2),
+      note: `${selected.name} return on ad spend`,
+      reason: "Suggested from selected campaign sales divided by spend.",
+    },
+    {
+      label: "Inventory days",
+      value: `${selected.inventoryDays}d`,
+      note: `${selected.name} stock guardrail`,
+      reason: "Suggested because inventory is used as an advertising guardrail.",
+    },
+    {
+      label: "Buy Box",
+      value: fmtPercent.format(selected.buyBox),
+      note: `${selected.name} retail readiness`,
+      reason: "Suggested because Buy Box affects whether scale actions are safe.",
+    },
+  ];
+
+  return candidates.find((candidate) => !state.customMetrics.some((metric) => metric.label.toLowerCase() === candidate.label.toLowerCase())) || candidates[0];
+}
+
+async function fillMetricFromSelectedFile() {
+  const file = els.metricFile.files?.[0];
+  if (!file) {
+    toast("Choose a file first.");
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    const suggestion = suggestMetricFromFile(text, file.name);
+    if (!suggestion) {
+      toast("No usable metric found in file.");
+      return;
+    }
+    fillMetricSuggestion(suggestion);
+  } catch {
+    toast("Could not read the selected file.");
+  }
+}
+
+function suggestMetricFromFile(text, fileName) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  if (fileName.toLowerCase().endsWith(".json")) {
+    const jsonMetric = suggestMetricFromJson(trimmed, fileName);
+    if (jsonMetric) return jsonMetric;
+  }
+
+  const rows = trimmed
+    .split(/\r?\n/)
+    .map((line) => splitDelimitedLine(line))
+    .filter((row) => row.some((cell) => cell.trim()));
+
+  if (rows.length < 2) return null;
+
+  const headers = rows[0].map((header) => header.trim() || "Metric");
+  const dataRows = rows.slice(1);
+  const numericColumns = headers
+    .map((header, index) => {
+      const values = dataRows.map((row) => parseNumericValue(row[index])).filter(Number.isFinite);
+      const score = values.length;
+      const average = score ? values.reduce((sum, value) => sum + value, 0) / score : 0;
+      return { header, index, values, score, average };
+    })
+    .filter((column) => column.score);
+
+  if (!numericColumns.length) return null;
+
+  const preferred = numericColumns.find((column) => /acos|tacos|cvr|roas|conversion|spend|sales|orders|clicks|库存|转化|花费|销售/i.test(column.header)) || numericColumns[0];
+  const latest = preferred.values[preferred.values.length - 1];
+  return {
+    label: preferred.header.slice(0, 28),
+    value: formatImportedMetricValue(preferred.header, latest),
+    note: `Imported from ${fileName}`.slice(0, 36),
+    reason: `Assistant found "${preferred.header}" in the uploaded file.`,
+  };
+}
+
+function suggestMetricFromJson(text, fileName) {
+  try {
+    const value = JSON.parse(text);
+    const records = Array.isArray(value) ? value : [value];
+    const firstRecord = records.find((item) => item && typeof item === "object" && !Array.isArray(item));
+    if (!firstRecord) return null;
+    const entry = Object.entries(firstRecord).find(([, item]) => Number.isFinite(Number(item)));
+    if (!entry) return null;
+    const [label, rawValue] = entry;
+    return {
+      label: label.slice(0, 28),
+      value: formatImportedMetricValue(label, Number(rawValue)),
+      note: `Imported from ${fileName}`.slice(0, 36),
+      reason: `Assistant found "${label}" in the uploaded JSON.`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function splitDelimitedLine(line) {
+  const delimiter = line.includes("\t") ? "\t" : ",";
+  const cells = [];
+  let current = "";
+  let quoted = false;
+  for (const char of line) {
+    if (char === '"') {
+      quoted = !quoted;
+    } else if (char === delimiter && !quoted) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseNumericValue(value) {
+  if (value == null) return NaN;
+  const cleaned = String(value).replace(/[$,%\s,]/g, "");
+  if (!cleaned) return NaN;
+  return Number(cleaned);
+}
+
+function formatImportedMetricValue(label, value) {
+  if (/acos|tacos|cvr|conversion|rate|率/i.test(label)) {
+    return `${value > 1 ? value.toFixed(1) : (value * 100).toFixed(1)}%`;
+  }
+  if (/spend|sales|revenue|cost|花费|销售|收入/i.test(label)) {
+    return fmtCurrency.format(value);
+  }
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+function saveCustomMetricFromDialog() {
+  const metric = {
+    id: `metric-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+    label: els.metricName.value.trim(),
+    value: els.metricValue.value.trim(),
+    note: els.metricNote.value.trim(),
+  };
+
+  if (!metric.label || !metric.value) {
+    toast("Metric name and value are required.");
+    return;
+  }
+
+  state.customMetrics = [...state.customMetrics, metric].slice(0, maxCustomMetrics);
+  saveCustomMetrics();
+  renderMetrics();
+  els.metricDialog.close();
+  toast("Metric added.");
+}
+
+function removeCustomMetric(id) {
+  state.customMetrics = state.customMetrics.filter((metric) => metric.id !== id);
+  saveCustomMetrics();
+  renderMetrics();
+  toast("Metric removed.");
+}
+
+function saveCustomMetrics() {
+  localStorage.setItem(customMetricStorageKey, JSON.stringify(state.customMetrics));
+}
+
+function normalizeCustomMetrics(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((metric) => metric && typeof metric === "object")
+    .map((metric) => ({
+      id: String(metric.id || `metric-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`),
+      label: String(metric.label || "").trim().slice(0, 28),
+      value: String(metric.value || "").trim().slice(0, 18),
+      note: String(metric.note || "").trim().slice(0, 36),
+    }))
+    .filter((metric) => metric.label && metric.value)
+    .slice(0, maxCustomMetrics);
+}
+
 function filterItems(items, keys) {
   if (!state.query) return items;
   const query = state.query.toLowerCase();
@@ -1559,7 +1960,7 @@ function toast(message) {
     node.className = "toast";
     document.body.appendChild(node);
   }
-  node.textContent = message;
+  node.textContent = window.AppI18n?.translate(message) || message;
   node.classList.add("show");
   window.clearTimeout(toast.timer);
   toast.timer = window.setTimeout(() => node.classList.remove("show"), 1800);

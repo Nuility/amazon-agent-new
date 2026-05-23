@@ -229,6 +229,9 @@ function normalizeModelResponse(data, prompt) {
 function buildFallbackResponse(prompt, context) {
   const selected = context.selectedCampaign || campaigns[0];
   const intent = detectIntent(prompt);
+  if (intent === "metric_suggestion") {
+    return { error: "Model call failed.", source: "local-agent-unavailable" };
+  }
   const lines = [
     "本地 Agent 已完成诊断，当前没有依赖外部模型也可以运行。",
     "",
@@ -248,8 +251,11 @@ function buildFallbackResponse(prompt, context) {
   if (intent === "negative") {
     lines.push("", "否词建议：manual juicer、bottle replacement 进入 negative exact/phrase 预览；usb blender 先降价 25%。");
   }
-
-  return { answer: lines.join("\n"), actions: inferActions(prompt), source: "local-agent" };
+  return {
+    answer: lines.join("\n"),
+    actions: inferActions(prompt),
+    source: "local-agent",
+  };
 }
 
 function inferActions(prompt) {
@@ -265,6 +271,7 @@ function inferActions(prompt) {
 
 function detectIntent(prompt) {
   const lower = prompt.toLowerCase();
+  if (lower.includes("metricsuggestion") || lower.includes("custom dashboard metric") || lower.includes("add metric") || prompt.includes("指标")) return "metric_suggestion";
   if (lower.includes("negative") || lower.includes("waste") || prompt.includes("否词") || prompt.includes("浪费")) return "negative";
   if (lower.includes("budget") || lower.includes("pacing") || lower.includes("dayparting") || prompt.includes("预算")) return "budget";
   return "diagnosis";
